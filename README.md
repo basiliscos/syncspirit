@@ -96,6 +96,8 @@ after the core completion.
 
 # changes
 
+## 0.4.9 (xx-xxx-20xx)
+
 ## 0.4.8 (18-Nov-2026)
  - [core, bugfix] requeue downloading of postponed files with duplicate blocks
  - [core, bugfix] respond to ping activity and prevent peer connection close

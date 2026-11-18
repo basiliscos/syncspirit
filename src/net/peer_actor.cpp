@@ -516,9 +516,17 @@ void peer_actor_t::on_ping_timeout(r::request_id_t, bool cancelled) noexcept {
 void peer_actor_t::send_ping() noexcept {
     LOG_DEBUG(log, "sending ping, left = {}", pings_left);
     if (pings_left) {
-        auto bytes = proto::serialize(proto::Ping{}, proto::Compression::NEVER);
-        --pings_left;
-        push_write(std::move(bytes), false);
+        auto now = clock_t::local_time();
+        auto timeout = pt::milliseconds(bep_config.ping_timeout);
+        if ((now - last_ping) >= timeout) {
+            LOG_TRACE(log, "sending ping");
+            auto bytes = proto::serialize(proto::Ping{}, proto::Compression::NEVER);
+            --pings_left;
+            push_write(std::move(bytes), false);
+            last_ping = now;
+        } else {
+            LOG_TRACE(log, "ping has been ignored");
+        }
     }
 }
 
