@@ -593,7 +593,7 @@ void test_downloading() {
                     CHECK(sup->io_copies == 1);
                     CHECK(sup->io_removes == 1);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    f = *folder_my->get_file_infos().begin();
+                    f = static_cast<model::file_info_t*>(*folder_my->get_children().begin());
                     CHECK(f->is_locally_available());
                     CHECK(f->get_sequence() == 2ul);
                     CHECK(f->is_deleted());
@@ -1584,7 +1584,7 @@ void test_download_duplicates() {
             peer_actor->forward(cc);
             sup->do_process();
 
-            auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+            auto folder_peer = folder_1->get_presence(peer_device.get());
 
             auto index = proto::Index{};
             proto::set_folder(index, folder_1->get_id());
@@ -1622,13 +1622,13 @@ void test_download_duplicates() {
             peer_actor->forward(index);
             sup->do_process();
 
-            auto local_folder = folder_1->get_folder_infos().by_device(*my_device);
+            auto local_folder = static_cast<model::folder_info_t*>(folder_1->get_presence(my_device.get()));
             CHECK(local_folder->get_max_sequence() == COPIES);
             CHECK(!local_folder->get_folder()->is_synchronizing());
 
             for (std::size_t i = 1; i <= COPIES; ++i) {
                 auto filename = fmt::format("file.{:02d}", i);
-                auto f = local_folder->get_file_infos().by_name(filename);
+                auto f = local_folder->get_by_path(filename);
                 REQUIRE(f);
                 CHECK(f->get_size() == 10);
                 CHECK(f->get_block_size() == 5);
