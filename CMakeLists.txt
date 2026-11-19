@@ -126,7 +126,6 @@ add_library(syncspirit_core
     src/fs/platform/windows/watcher.cpp
     src/fs/file.cpp
     src/fs/file_actor.cpp
-    src/fs/file_cache.cpp
     src/fs/fs_context.cpp
     src/fs/fs_proxy.cpp
     src/fs/fs_supervisor.cpp

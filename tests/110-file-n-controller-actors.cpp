@@ -182,7 +182,7 @@ void test_shutdown_initiated_by_controller() {
             auto &file_cache = cache[controller_actor->get_address().get()];
             auto file_raw = fs::file_t::open_read(file_path).value();
             auto file = fs::file_ptr_t(new fs::file_t(std::move(file_raw)));
-            file_cache.insert_or_assign(file_path.detach(), file);
+            file_cache.insert_or_assign(file_path.detach(), std::move(file));
             REQUIRE(cache.size() == 1);
 
             controller_actor->do_shutdown();

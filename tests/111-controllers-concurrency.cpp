@@ -4,7 +4,6 @@
 #include "test-utils.h"
 #include "hasher/hasher_actor.h"
 #include "net/controller_actor.h"
-#include "fs/file_cache.h"
 #include "diff-builder.h"
 #include "net/names.h"
 #include "test_peer.h"
@@ -152,7 +151,6 @@ struct fixture_t {
     test::path_guard_t path_guard;
     r::system_context_t ctx;
     std::string_view folder_id = "1234-5678";
-    fs::file_cache_ptr_t rw_cache;
     utils::logger_t log;
 };
 } // namespace
