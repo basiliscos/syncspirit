@@ -133,7 +133,7 @@ struct controller_predown_t {
     r::address_ptr_t controller;
     r::address_ptr_t peer;
     r::extended_error_ptr_t ee;
-    bool started;
+    const void *cache_key;
 };
 
 struct peer_down_t {

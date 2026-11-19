@@ -189,10 +189,10 @@ void file_actor_t::on_controller_up(net::message::controller_up_t &message) noex
 
 void file_actor_t::on_controller_predown(net::message::controller_predown_t &message) noexcept {
     auto &p = message.payload;
-    LOG_DEBUG(log, "on_controller_predown, {}, started: {}", (const void *)p.controller.get(), p.started);
-    if (p.started) {
-        auto cache_key = p.controller.get();
-        if (auto it = context_cache.find(cache_key); it != context_cache.end()) {
+    LOG_DEBUG(log, "on_controller_predown, cache_key: {}", p.cache_key);
+    if (p.cache_key) {
+        if (auto it = context_cache.find(p.cache_key); it != context_cache.end()) {
+            LOG_DEBUG(log, "{} cache entries are cleaned", it->second.size());
             context_cache.erase(it);
         }
         resources->release(resource::service);

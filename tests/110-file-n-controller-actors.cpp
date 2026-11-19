@@ -179,7 +179,7 @@ void test_shutdown_initiated_by_controller() {
             auto file_path = root_path / L"файл.bin";
             write_file(file_path, "12345");
             auto &cache = file_actor->access<tmp_to::context_cache>();
-            auto &file_cache = cache[controller_actor->get_address().get()];
+            auto &file_cache = cache[controller_actor.get()];
             auto file_raw = fs::file_t::open_read(file_path).value();
             auto file = fs::file_ptr_t(new fs::file_t(std::move(file_raw)));
             file_cache.insert_or_assign(file_path.detach(), std::move(file));

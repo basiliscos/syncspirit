@@ -84,6 +84,8 @@ struct C::block_ack_context_t final : fs::payload::extendended_context_t {
     std::uint32_t block_index;
 };
 
+inline static void *get_cache_key(controller_actor_t &actor) { return &actor; }
+
 struct C::stack_context_t : model::diff::diff_assember_t {
     using parent_t = model::diff::diff_assember_t;
     using allocator_t = std::pmr::polymorphic_allocator<char>;
@@ -116,7 +118,7 @@ struct C::stack_context_t : model::diff::diff_assember_t {
             if (!io_commands.empty()) {
                 auto &self = actor.get_address();
                 auto &fs = actor.fs_address;
-                auto cache_key = actor.get_address().get();
+                auto cache_key = get_cache_key(actor);
                 for (auto &io_command : io_commands) {
                     auto unit = std::vector<fs::payload::io_command_t>();
                     unit.reserve(1);
@@ -348,8 +350,9 @@ void controller_actor_t::on_start() noexcept {
 
 void controller_actor_t::shutdown_start() noexcept {
     auto fs_requests = resources->has(resource::fs);
-    LOG_TRACE(log, "shutdown_start, ongoing fs requests = {}, announced = {}", fs_requests, announced);
-    send<payload::controller_predown_t>(coordinator, address, peer_address, shutdown_reason, announced);
+    auto cache_key = announced ? get_cache_key(*this) : nullptr;
+    LOG_TRACE(log, "shutdown_start, ongoing fs requests: {}, cache_key: {}", fs_requests, cache_key);
+    send<payload::controller_predown_t>(coordinator, address, peer_address, shutdown_reason, cache_key);
     if (fs_requests) {
         fs_ack_timer = start_timer(shutdown_timeout * 8 / 9, *this, &controller_actor_t::on_fs_ack_timer);
     }
