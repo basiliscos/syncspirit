@@ -780,13 +780,13 @@ void controller_actor_t::preprocess_block(model::file_block_t &file_block, const
         io_clone_block(file_block, *target_fi, ctx);
     } else {
         ctx.lock_block(*block);
-        auto request_id = block_requests_next;
+        auto request_id = block_request_next;
         for (std::uint_fast32_t i = 0; i < blocks_max_requested; ++i) {
             if (!block_requests[request_id]) {
                 if (request_id + 1 >= blocks_max_requested) {
-                    block_requests_next = 0;
+                    block_request_next = 0;
                 } else {
-                    block_requests_next = request_id + 1;
+                    block_request_next = request_id + 1;
                 }
                 break;
             } else {
@@ -796,7 +796,7 @@ void controller_actor_t::preprocess_block(model::file_block_t &file_block, const
                 }
             }
         }
-        assert(block_requests_next < blocks_max_requested);
+        assert(block_request_next < blocks_max_requested);
         assert(!block_requests[request_id]);
 
         auto sz = block->get_size();
@@ -1175,7 +1175,7 @@ void controller_actor_t::on_message(proto::Response &message, stack_context_t &c
         return do_shutdown();
     }
     auto peer_context = static_cast<peer_request_context_t *>(request_context.get());
-    block_requests_next = request_id;
+    block_request_next = request_id;
 
     auto block_hash = proto::get_hash(peer_context->request);
     auto folder_id = proto::get_folder(peer_context->request);

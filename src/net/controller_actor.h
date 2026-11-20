@@ -227,13 +227,13 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     uint32_t blocks_max_requested;
     std::optional<r::request_id_t> fs_ack_timer;
     hasher::hasher_plugin_t *hasher;
-    std::uint_fast32_t instance = 0;
+    updates_streamer_ptr_t updates_streamer;
+    std::uint_fast32_t advances_per_iteration;
     bool announced = false;
     bool flush_logs = false;
 
     int64_t request_pool;
-    uint32_t advances_per_iteration;
-    updates_streamer_ptr_t updates_streamer;
+    std::uint_fast32_t instance = 0;
     model::file_iterator_ptr_t file_iterator;
     model::block_iterator_ptr_t block_iterator;
     synchronizing_folders_t synchronizing_folders;
@@ -242,7 +242,7 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     io_queue_t block_write_queue;
     io_queue_t block_read_queue;
     block_requests_t block_requests;
-    std::uint_fast32_t block_requests_next = 0;
+    std::uint_fast32_t block_request_next = 0;
 
     friend stack_context_t;
 };
