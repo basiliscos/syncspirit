@@ -286,7 +286,7 @@ controller_actor_t::controller_actor_t(config_t &config)
       rx_blocks_requested{0}, tx_blocks_requested{0}, outgoing_buffer_max{config.outgoing_buffer_max},
       request_pool{config.request_pool}, hasher_threads{config.hasher_threads},
       advances_per_iteration{config.advances_per_iteration}, default_path(std::move(config.default_path)),
-      announced{false}, flush_logs{config.flush_logs} {
+      instance{config.instance}, announced{false}, flush_logs{config.flush_logs} {
     {
         assert(cluster);
         assert(sequencer);
@@ -303,8 +303,12 @@ controller_actor_t::~controller_actor_t() {}
 void controller_actor_t::configure(r::plugin::plugin_base_t &plugin) noexcept {
     parent_t::configure(plugin);
     plugin.with_casted<r::plugin::address_maker_plugin_t>([&](auto &p) {
-        std::string id = "net.controller/";
+        std::string id;
+        id.reserve(32);
+        id += "net.controller/";
         id += peer->device_id().get_short();
+        id += "/";
+        id += std::to_string(instance);
         p.set_identity(id, false);
         log = utils::get_logger(identity, flush_logs);
     });

@@ -41,6 +41,7 @@ auto cluster_supervisor_t::operator()(const model::diff::contact::peer_state_t &
                   (int)conn_state, diff.has_been_online, launch_controller, (void *)fs_address.get());
         if (launch_controller) {
             auto &bep = config.bep_config;
+            auto instance = ++device_instance_map[peer->device_id().get_uint()];
             create_actor<controller_actor_t>()
                 .cluster(cluster)
                 .sequencer(sequencer)
@@ -55,6 +56,7 @@ auto cluster_supervisor_t::operator()(const model::diff::contact::peer_state_t &
                 .hasher_threads(config.hasher_threads)
                 .default_path(config.default_location)
                 .flush_logs(config.flush_logs)
+                .instance(instance)
                 .finish();
         }
     }

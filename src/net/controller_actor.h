@@ -44,6 +44,7 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
         std::uint32_t advances_per_iteration = 10;
         utils::path_t default_path;
         r::address_ptr_t fs_address;
+        std::uint_fast32_t instance = 1;
         bool flush_logs = false;
     };
 
@@ -98,6 +99,10 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
         }
         builder_t &&flush_logs(bool value) && noexcept {
             base_t::config.flush_logs = value;
+            return std::move(*static_cast<typename base_t::builder_t *>(this));
+        }
+        builder_t &&instance(std::uint_fast32_t value) && noexcept {
+            base_t::config.instance = value;
             return std::move(*static_cast<typename base_t::builder_t *>(this));
         }
     };
@@ -236,6 +241,7 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     std::uint_fast32_t block_requests_next = 0;
     std::optional<r::request_id_t> fs_ack_timer;
     hasher::hasher_plugin_t *hasher;
+    std::uint_fast32_t instance = 0;
     bool announced;
     bool flush_logs = false;
 
