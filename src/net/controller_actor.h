@@ -216,19 +216,23 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     model::device_state_t peer_state;
     r::address_ptr_t peer_address;
     r::address_ptr_t fs_address;
-    model::ignored_folders_map_t *ignored_folders;
     // generic
     tx_size_ptr_t outgoing_buffer;
     std::uint_fast32_t rx_blocks_requested;
     std::uint_fast32_t tx_blocks_requested;
     uint32_t outgoing_buffer_max;
 
-    int64_t request_pool;
-    uint32_t blocks_max_kept;
     uint32_t hasher_threads;
-    uint32_t blocks_max_requested;
-    uint32_t advances_per_iteration;
     utils::path_t default_path;
+    uint32_t blocks_max_requested;
+    std::optional<r::request_id_t> fs_ack_timer;
+    hasher::hasher_plugin_t *hasher;
+    std::uint_fast32_t instance = 0;
+    bool announced = false;
+    bool flush_logs = false;
+
+    int64_t request_pool;
+    uint32_t advances_per_iteration;
     updates_streamer_ptr_t updates_streamer;
     model::file_iterator_ptr_t file_iterator;
     model::block_iterator_ptr_t block_iterator;
@@ -239,11 +243,6 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     io_queue_t block_read_queue;
     block_requests_t block_requests;
     std::uint_fast32_t block_requests_next = 0;
-    std::optional<r::request_id_t> fs_ack_timer;
-    hasher::hasher_plugin_t *hasher;
-    std::uint_fast32_t instance = 0;
-    bool announced;
-    bool flush_logs = false;
 
     friend stack_context_t;
 };
