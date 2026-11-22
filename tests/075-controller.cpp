@@ -136,8 +136,11 @@ struct fixture_t {
         sup->do_process();
 
         auto [hashers, concurrent_blocks] = get_hash_config();
-        peer_context.reset(new net::peer_context_t(*cluster, *sup->sequencer, peer_device->device_id().get_sha256(),
-                                                   1024, 1024 * 1024, concurrent_blocks, 10));
+        if (!peer_context) {
+            peer_context.reset(new net::peer_context_t(*cluster, *sup->sequencer, peer_device->device_id().get_sha256(),
+                                                       1024, 1024 * 1024, concurrent_blocks, 10));
+        }
+        peer_context->instance = ++instance;
         target = sup->create_actor<controller_actor_t>()
                      .peer_context(peer_context.get())
                      .peer(peer_device)
@@ -249,6 +252,7 @@ struct fixture_t {
     model::folder_ptr_t folder_1;
     model::folder_info_ptr_t folder_1_peer;
     model::folder_ptr_t folder_2;
+    std::uint_fast32_t instance{0};
 };
 
 } // namespace
@@ -1535,7 +1539,7 @@ void test_download_resuming() {
             start_target();
             peer_actor->forward(cc);
 
-            SECTION("reconnect & download 2nd block") { peer_actor->push_response(data_2, 0); }
+            SECTION("reconnect & download 2nd block") { peer_actor->push_response(data_2, 1); }
 
             SECTION("mark peer block locally available => just flush unfinished") {
                 auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);

@@ -83,7 +83,7 @@ struct SYNCSPIRIT_API peer_context_t {
     model::block_info_ptr_t release_block(std::string_view folder_id, utils::bytes_view_t hash,
                                           stack_context_t &) noexcept;
 
-    void on_cluster_update() noexcept;
+    void on_cluster_update(stack_context_t &) noexcept;
     void on(const model::diff::peer::update_folder_t &, stack_context_t &) noexcept;
     void on(const model::diff::modify::remove_files_t &, stack_context_t &) noexcept;
     void on(const model::diff::modify::block_ack_t &, stack_context_t &) noexcept;
@@ -156,6 +156,7 @@ struct SYNCSPIRIT_API peer_context_t {
 
     synchronizing_folders_t synchronizing_folders;
     synchronizing_files_t synchronizing_files;
+    bool resumed{false};
 };
 
 } // namespace syncspirit::net

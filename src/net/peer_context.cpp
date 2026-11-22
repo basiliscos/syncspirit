@@ -210,6 +210,7 @@ peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &s
     : cluster{cluster_}, sequencer{sequencer_}, peer_sha256{peer_sha256_}, request_pool{request_pool_},
       outgoing_buffer_max{outgoing_buffer_max_}, blocks_max_requested{blocks_max_requested_},
       advances_per_iteration{advances_per_iteration_} {
+    rx_blocks_requested = 0;
     block_requests.resize(blocks_max_requested);
     outgoing_buffer.reset(new std::uint_fast32_t(0));
 }
@@ -218,7 +219,6 @@ peer_context_t::~peer_context_t() {}
 
 void peer_context_t::attach(spdlog::logger &log_) noexcept {
     log = &log_;
-    rx_blocks_requested = 0;
     tx_blocks_requested = 0;
     *outgoing_buffer = 0;
 }
@@ -231,11 +231,7 @@ void peer_context_t::detach(stack_context_t &context) noexcept {
     synchronizing_folders.clear();
     synchronizing_files.clear();
     postponed_files.clear();
-    if (file_iterator) {
-        auto peer = cluster.get_devices().by_sha256(peer_sha256);
-        peer->release_iterator(file_iterator);
-        file_iterator.reset();
-    }
+    resumed = false;
 }
 
 void peer_context_t::pull_next(stack_context_t &context) noexcept {
@@ -583,10 +579,82 @@ void peer_context_t::acquire_block(const model::file_block_t &file_block, const 
     get_sync_info(*folder).start_fetching(const_cast<model::block_info_t *>(block), context);
 }
 
-void peer_context_t::on_cluster_update() noexcept {
+void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
     if (!file_iterator) {
         auto peer = cluster.get_devices().by_sha256(peer_sha256);
         file_iterator = peer->create_iterator(cluster);
+    } else if (rx_blocks_requested && !resumed) {
+        using resumed_files_t = std::pmr::unordered_set<model::file_info_t *>;
+        auto previously_requested = rx_blocks_requested;
+        resumed = true;
+        std::uint_fast32_t rerequested_blocks = 0;
+        auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+        auto resumed_files = resumed_files_t(stack_ctx.get_allocator());
+        for (std::size_t i = 0; i < block_requests.size(); ++i) {
+            auto req = block_requests[i];
+            if (req) {
+                auto ctx = static_cast<peer_request_context_t *>(req.get());
+                auto folder_id = proto::get_folder(ctx->request);
+                auto folder = cluster.get_folders().by_id(folder_id);
+                bool enqueued = false;
+                bool reset = false;
+                if (folder) {
+                    auto peer_folder = folder->get_folder_infos().by_device_id(peer_sha256);
+                    if (peer_folder) {
+                        auto file_name = proto::get_name(ctx->request);
+                        auto peer_file = peer_folder->get_file_infos().by_name(file_name);
+                        if (peer_file) {
+                            bool has_been_locked = resumed_files.count(peer_file.get());
+                            bool try_lock = false;
+                            if (!peer_file->is_synchronizing() || has_been_locked) {
+                                auto local_folder = folder->get_folder_infos().by_device(*cluster.get_device());
+                                auto local_files = local_folder->get_file_infos();
+                                auto local_file = local_files.by_name(file_name).get();
+                                auto action = resolve(*peer_file, local_file, *local_folder);
+                                if (action != model::advance_action_t::ignore) {
+                                    auto ld = compare_with_local(*peer_file, local_file, *local_folder);
+                                    // zzz
+                                    if (ld == local_difference_t::content) {
+                                        auto block_info = peer_file->iterate_blocks(ctx->block_index).next();
+                                        if (block_info) {
+                                            if (!stack_ctx.is_locked(*block_info)) {
+                                                auto it = block_info->iterate_blocks(0);
+                                                for (auto file_block = it.next(); file_block;) {
+                                                    if (file_block->file() == peer_file) {
+                                                        auto bi = const_cast<model::block_info_t *>(block_info);
+                                                        stack_ctx.lock_block(*bi);
+                                                        acquire_block(*file_block, *peer_folder, stack_ctx);
+                                                        auto bytes = proto::serialize(ctx->request, compression);
+                                                        stack_ctx.push(std::move(bytes));
+                                                        try_lock = enqueued = true;
+                                                        ++rerequested_blocks;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (ld == local_difference_t::unflushed) {
+                                        LOG_DEBUG(log, "finalizing/resuming unfinished file '{}'", file_name);
+                                        io_finish_file(local_file, *peer_file, *peer_folder, action, stack_ctx);
+                                        try_lock = true;
+                                    }
+                                }
+                            }
+                            if (try_lock && !has_been_locked) {
+                                auto guard = peer_file->guard(*peer_folder);
+                                synchronizing_files[peer_file->get_full_id()] = std::move(guard);
+                            }
+                        }
+                    }
+                }
+                if (!enqueued) {
+                    --rx_blocks_requested;
+                    req.reset();
+                }
+            }
+        }
+        LOG_DEBUG(log, "redo {} and discarded {} block requests, requests", rerequested_blocks,
+                  previously_requested - rerequested_blocks);
     }
 }
 

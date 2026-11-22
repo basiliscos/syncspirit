@@ -359,7 +359,7 @@ auto controller_actor_t::operator()(const model::diff::peer::cluster_update_t &d
     if (ctx->from_self && !result.has_error()) {
         updates_streamer.reset(new model::updates_streamer_t(*cluster, *peer));
         send_new_indices();
-        peer_ctx.on_cluster_update();
+        peer_ctx.on_cluster_update(*ctx);
     }
     return result;
 }
