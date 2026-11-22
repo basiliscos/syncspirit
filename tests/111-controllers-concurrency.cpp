@@ -82,8 +82,8 @@ struct fixture_t {
 
         sup->do_process();
 
-        auto peer_ctx_1 = peer_context_t(*cluster, peer_1_id.get_sha256(), 1024, 1024 * 1024, 1, 10);
-        auto peer_ctx_2 = peer_context_t(*cluster, peer_2_id.get_sha256(), 1024, 1024 * 1024, 1, 10);
+        auto peer_ctx_1 = peer_context_t(*cluster, *sup->sequencer, peer_1_id.get_sha256(), 1024, 1024 * 1024, 1, 10);
+        auto peer_ctx_2 = peer_context_t(*cluster, *sup->sequencer, peer_2_id.get_sha256(), 1024, 1024 * 1024, 1, 10);
 
         controller_actors[0] = sup->create_actor<controller_actor_t>()
                                    .peer_context(&peer_ctx_1)

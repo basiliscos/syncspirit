@@ -12,6 +12,7 @@
 #include "model/misc/block_iterator.h"
 #include "model/misc/file_iterator.h"
 #include "model/misc/postponed_files.h"
+#include "model/misc/sequencer.h"
 #include "utils/log.h"
 
 namespace syncspirit::net {
@@ -28,6 +29,8 @@ struct SYNCSPIRIT_API peer_context_t {
         bool is_locked(const model::block_info_t &block) noexcept;
         void lock_block(model::block_info_t &block) noexcept;
         allocator_t &get_allocator() noexcept;
+        void push(fs::payload::io_command_t command) noexcept;
+        void push(fs::payload::append_block_t command) noexcept;
         void push(fs::payload::clone_block_t command) noexcept;
         void push(utils::bytes_t data) noexcept;
         virtual rotor::state_t get_actor_state() const noexcept = 0;
@@ -50,8 +53,8 @@ struct SYNCSPIRIT_API peer_context_t {
     using io_queue_t = std::list<fs::payload::io_command_t>;
     using block_requests_t = std::vector<fs::payload::extendended_context_prt_t>;
 
-    peer_context_t(model::cluster_t &cluster, utils::bytes_view_t peer_sha256, int64_t request_pool,
-                   std::uint32_t outgoing_buffer_max, std::uint_fast32_t blocks_max_requested,
+    peer_context_t(model::cluster_t &cluster, model::sequencer_t &sequencer, utils::bytes_view_t peer_sha256,
+                   int64_t request_pool, std::uint32_t outgoing_buffer_max, std::uint_fast32_t blocks_max_requested,
                    std::uint32_t advances_per_iteration) noexcept;
     ~peer_context_t();
     void attach(spdlog::logger &log) noexcept;
@@ -60,6 +63,7 @@ struct SYNCSPIRIT_API peer_context_t {
 
     spdlog::logger *log = nullptr;
     model::cluster_t &cluster;
+    model::sequencer_t &sequencer;
     utils::bytes_t peer_sha256;
     // constants
     std::uint_fast32_t outgoing_buffer_max;
@@ -76,9 +80,6 @@ struct SYNCSPIRIT_API peer_context_t {
     model::file_iterator_ptr_t file_iterator;
     model::block_iterator_ptr_t block_iterator;
     model::postponed_files_t postponed_files;
-#if 0
-    synchronizing_files_t synchronizing_files;
-#endif
     block_requests_t block_requests;
     std::uint_fast32_t block_request_next = 0;
     io_queue_t block_write_queue;
@@ -86,8 +87,10 @@ struct SYNCSPIRIT_API peer_context_t {
 
   private:
     struct folder_sync_t;
+    enum class local_difference_t { content, trivial_io, meta, unflushed, version };
     using folder_sync_ptr_t = std::unique_ptr<folder_sync_t>;
     using synchronizing_folders_t = std::unordered_map<model::folder_ptr_t, folder_sync_ptr_t>;
+    using synchronizing_files_t = std::unordered_map<utils::bytes_view_t, model::file_info_t::guard_t>;
 
     folder_sync_t &get_sync_info(model::folder_t &folder) noexcept;
     folder_sync_t &get_sync_info(std::string_view folder_id) noexcept;
@@ -96,9 +99,18 @@ struct SYNCSPIRIT_API peer_context_t {
                           stack_context_t &) noexcept;
     void acquire_block(const model::file_block_t &block, const model::folder_info_t &folder_info,
                        stack_context_t &) noexcept;
+    void io_advance(model::advance_action_t action, model::file_info_t &peer_file, model::folder_info_t &peer_folder,
+                    model::file_info_t *local_file, stack_context_t &);
     void io_clone_block(const model::file_block_t &file_block, model::folder_info_t &target_fi, stack_context_t &);
+    void io_finish_file(model::file_info_t *, model::file_info_t &, model::folder_info_t &, model::advance_action_t,
+                        stack_context_t &);
+    void io_update_meta(model::file_info_t &, model::folder_info_t &, model::advance_action_t, stack_context_t &);
+
+    local_difference_t compare_with_local(model::file_info_t &peer_file, model::file_info_t *local_file,
+                                          const model::folder_info_t &local_folder) noexcept;
 
     synchronizing_folders_t synchronizing_folders;
+    synchronizing_files_t synchronizing_files;
 };
 
 } // namespace syncspirit::net

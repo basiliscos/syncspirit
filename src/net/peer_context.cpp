@@ -3,9 +3,12 @@
 
 #include "peer_context.h"
 #include "model/cluster.h"
-#include "model/misc/resolver.h"
+#include "model/diff/advance/advance.h"
 #include "model/diff/local/synchronization_finish.h"
 #include "model/diff/local/synchronization_start.h"
+#include "model/misc/resolver.h"
+#include "presentation/entity.h"
+#include "presentation/presence.h"
 #include "proto/bep_support.h"
 #include "proto/proto-helpers-bep.h"
 #include "proto/proto-helpers-db.h"
@@ -41,6 +44,8 @@ void stack_ctx_t::push_checked(fs::payload::io_command_t command) {
     }
 }
 
+void stack_ctx_t::push(fs::payload::io_command_t command) noexcept { io_commands.push_back(std::move(command)); }
+void stack_ctx_t::push(fs::payload::append_block_t command) noexcept { push_checked(std::move(command)); }
 void stack_ctx_t::push(fs::payload::clone_block_t command) noexcept { push_checked(std::move(command)); }
 
 void stack_ctx_t::push(utils::bytes_t data) noexcept {
@@ -66,6 +71,17 @@ struct block_ack_context_t final : fs::payload::extendended_context_t {
     model::folder_info_ptr_t target_folder;
     model::folder_ptr_t folder;
     std::uint32_t block_index;
+};
+
+/* ------------------------------------------------ */
+
+struct file_context_t final : fs::payload::extendended_context_t {
+    file_context_t(model::file_info_t &peer_file_, model::folder_info_t &peer_folder_, model::advance_action_t action_)
+        : peer_file(&peer_file_), peer_folder(&peer_folder_), action{action_} {}
+
+    model::file_info_ptr_t peer_file;
+    model::folder_info_ptr_t peer_folder;
+    model::advance_action_t action;
 };
 
 /* ------------------------------------------------ */
@@ -145,10 +161,11 @@ struct peer_request_context_t final : fs::payload::extendended_context_t {
 
 /* ------------------------------------------------ */
 
-peer_context_t::peer_context_t(model::cluster_t &cluster_, utils::bytes_view_t peer_sha256_, int64_t request_pool_,
+peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &sequencer_,
+                               utils::bytes_view_t peer_sha256_, int64_t request_pool_,
                                std::uint32_t outgoing_buffer_max_, std::uint_fast32_t blocks_max_requested_,
                                std::uint32_t advances_per_iteration_) noexcept
-    : cluster{cluster_}, peer_sha256{peer_sha256_}, request_pool{request_pool_},
+    : cluster{cluster_}, sequencer{sequencer_}, peer_sha256{peer_sha256_}, request_pool{request_pool_},
       outgoing_buffer_max{outgoing_buffer_max_}, blocks_max_requested{blocks_max_requested_},
       advances_per_iteration{advances_per_iteration_} {
     block_requests.resize(blocks_max_requested);
@@ -224,7 +241,6 @@ OUTER:
             }
         }
         if (auto [file, peer_folder, local_file, action] = file_iterator->next(); action != A::ignore) {
-#if 0
             auto in_sync = synchronizing_files.count(file->get_full_id());
             if (in_sync) {
                 continue;
@@ -236,7 +252,7 @@ OUTER:
                          peer_folder->get_folder()->get_label());
                 continue;
             }
-            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device(*cluster->get_device());
+            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device(*cluster.get_device());
             auto ld = compare_with_local(*file, local_file, *local_folder);
             if (ld == local_difference_t::content) {
                 auto bi = model::block_iterator_ptr_t();
@@ -265,11 +281,10 @@ OUTER:
                 LOG_DEBUG(log, "file '{}' (folder '{}'), need version update", file->get_name()->get_full_name(),
                           peer_folder->get_folder()->get_label());
                 auto &allocator = context.get_allocator();
-                auto diff = advance::advance_t::create(action, *file, *peer_folder, *sequencer, allocator);
+                auto diff = advance::advance_t::create(action, *file, *peer_folder, sequencer, allocator);
                 context.push_back(diff.get());
                 ++advances;
             }
-#endif
             continue;
         }
         break;
@@ -335,6 +350,37 @@ void peer_context_t::preprocess_block(model::file_block_t &file_block, const mod
     }
 }
 
+void peer_context_t::io_advance(model::advance_action_t action, model::file_info_t &peer_file,
+                                model::folder_info_t &peer_folder, model::file_info_t *local_file,
+                                stack_context_t &ctx) {
+    using namespace model::diff::advance;
+    LOG_TRACE(log, "going to advance (action: {}) on file '{}'", static_cast<int>(action), peer_file);
+    assert((action == model::advance_action_t::remote_copy) || (action == model::advance_action_t::resolve_remote_win));
+
+    auto &allocator = ctx.get_allocator();
+    auto conflict_path = utils::make_empty_view(allocator);
+    if (action == model::advance_action_t::resolve_remote_win) {
+        conflict_path = peer_folder.get_folder()->get_path() / local_file->make_conflicting_name(allocator);
+    }
+    auto path = peer_file.get_path(peer_folder, allocator);
+    auto type = model::file_info_t::as_type(peer_file.get_type());
+    auto size = peer_file.get_size();
+    auto modified = peer_file.get_modification().seconds;
+    auto target = std::string(peer_file.get_link_target());
+    auto deleted = peer_file.is_deleted();
+    auto perms = peer_file.get_permissions();
+    if (peer_folder.get_folder()->are_permissions_ignored()) {
+        perms.absent = true;
+    }
+
+    auto context = fs::payload::extendended_context_prt_t{};
+    context.reset(new file_context_t(peer_file, peer_folder, action));
+    auto folder_id = std::string(peer_folder.get_folder()->get_id());
+    auto payload = fs::payload::remote_copy_t(std::move(context), std::move(folder_id), path.detach(),
+                                              conflict_path.detach(), type, size, perms, modified, target, deleted);
+    ctx.push(std::move(payload));
+}
+
 void peer_context_t::io_clone_block(const model::file_block_t &file_block, model::folder_info_t &target_fi,
                                     stack_context_t &ctx) {
     auto src = (const model::file_info_t *)(nullptr);
@@ -380,6 +426,48 @@ void peer_context_t::io_clone_block(const model::file_block_t &file_block, model
     ctx.push(std::move(payload));
 }
 
+void peer_context_t::io_finish_file(model::file_info_t *local_file, model::file_info_t &peer_file,
+                                    model::folder_info_t &peer_folder, model::advance_action_t action,
+                                    stack_context_t &ctx) {
+    assert((action == model::advance_action_t::remote_copy) || (action == model::advance_action_t::resolve_remote_win));
+    auto &allocator = ctx.get_allocator();
+    auto path = peer_file.get_path(peer_folder, allocator);
+    auto conflict_path = utils::make_empty_view(allocator);
+    auto file_size = peer_file.get_size();
+    auto modified_s = peer_file.get_modification().seconds;
+    if (action == model::advance_action_t::resolve_remote_win) {
+        assert(local_file);
+        conflict_path = peer_folder.get_folder()->get_path() / local_file->make_conflicting_name(allocator);
+    }
+    auto perms = peer_file.get_permissions();
+    if (peer_folder.get_folder()->are_permissions_ignored()) {
+        perms.absent = true;
+    }
+
+    auto context = fs::payload::extendended_context_prt_t{};
+    context.reset(new file_context_t(peer_file, peer_folder, action));
+    auto folder_id = std::string(peer_folder.get_folder()->get_id());
+    auto payload = fs::payload::finish_file_t(std::move(context), std::move(folder_id), path.detach(),
+                                              conflict_path.detach(), file_size, modified_s, perms);
+    ctx.push(std::move(payload));
+}
+
+void peer_context_t::io_update_meta(model::file_info_t &peer_file, model::folder_info_t &peer_folder,
+                                    model::advance_action_t action, stack_context_t &ctx) {
+    auto &allocator = ctx.get_allocator();
+    auto path = peer_file.get_path(peer_folder, allocator);
+    auto context = fs::payload::extendended_context_prt_t{};
+    context.reset(new file_context_t(peer_file, peer_folder, action));
+    auto folder_id = std::string(peer_folder.get_folder()->get_id());
+    auto perms = peer_file.get_permissions();
+    if (peer_folder.get_folder()->are_permissions_ignored()) {
+        perms.absent = true;
+    }
+    auto payload = fs::payload::update_meta_t(std::move(context), std::move(folder_id), path.detach(),
+                                              peer_file.get_modification(), perms);
+    ctx.push(std::move(payload));
+}
+
 auto peer_context_t::get_sync_info(model::folder_t &folder) noexcept -> folder_sync_t & {
     auto it = synchronizing_folders.find(&folder);
     if (it == synchronizing_folders.end()) {
@@ -404,4 +492,52 @@ void peer_context_t::acquire_block(const model::file_block_t &file_block, const 
     auto folder = folder_info.get_folder();
     LOG_TRACE(log, "acquire block '{}', {}", block->get_hash(), (const void *)block);
     get_sync_info(*folder).start_fetching(const_cast<model::block_info_t *>(block), context);
+}
+
+auto peer_context_t::compare_with_local(model::file_info_t &peer_file, model::file_info_t *local_file,
+                                        const model::folder_info_t &local_folder) noexcept -> local_difference_t {
+    using LD = local_difference_t;
+    auto compare_meta = [&](model::file_info_t &peer_file, model::file_info_t &local_file) -> local_difference_t {
+        using O = utils::metadata_comparator_t::ordening_t;
+        if (peer_file.is_deleted() && !local_file.is_deleted()) {
+            return LD::trivial_io;
+        }
+        auto &local_ts = local_file.get_modification();
+        auto &peer_ts = peer_file.get_modification();
+        auto &comparator = local_folder.get_metadata_comparator();
+        auto ordering = comparator.compare(local_ts, peer_ts);
+        if (ordering != O::equivalent) {
+            return LD::meta;
+        }
+        auto perms_differ = !comparator.equal(local_file.get_permissions(), peer_file.get_permissions());
+        if (perms_differ) {
+            return LD::meta;
+        }
+        return LD::version;
+    };
+
+    if (peer_file.get_block_size() == 0) {
+        if (!local_file || local_file->get_block_size() != 0) {
+            return LD::trivial_io;
+        }
+        return compare_meta(peer_file, *local_file);
+    }
+    if (local_file) {
+        auto it_peer = peer_file.iterate_blocks(0);
+        auto it_local = local_file->iterate_blocks(0);
+        auto content_match = true;
+        for (auto block_peer = it_peer.next(); block_peer && content_match; block_peer = it_peer.next()) {
+            auto block_local = it_local.next();
+            if (!block_local) {
+                content_match = false;
+            } else if (block_local->get_hash() != block_peer->get_hash()) {
+                content_match = false;
+            }
+        }
+        if (content_match && !it_local.next()) {
+            return compare_meta(peer_file, *local_file);
+        }
+    }
+
+    return peer_file.is_locally_available() ? LD::unflushed : LD::content;
 }
