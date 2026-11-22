@@ -6,12 +6,16 @@
 #include "model/diff/advance/advance.h"
 #include "model/diff/local/synchronization_finish.h"
 #include "model/diff/local/synchronization_start.h"
+#include "model/diff/advance/advance.h"
+#include "model/diff/modify/block_ack.h"
+#include "model/diff/modify/mark_reachable.h"
+#include "model/diff/modify/remove_files.h"
+#include "model/diff/peer/update_folder.h"
 #include "model/misc/resolver.h"
 #include "presentation/entity.h"
 #include "presentation/presence.h"
 #include "proto/bep_support.h"
 #include "proto/proto-helpers-bep.h"
-#include "proto/proto-helpers-db.h"
 #include "utils/format.hpp"
 #include "utils/path_view.hpp"
 
@@ -30,10 +34,26 @@ void stack_ctx_t::lock_block(model::block_info_t &block) noexcept {
     block.lock();
     locked_blocks.insert(&block);
 }
+
 auto stack_ctx_t::get_allocator() noexcept -> allocator_t & { return allocator; }
 
+void stack_ctx_t::mark_unreachable(std::string_view name, std::string_view folder_id) noexcept {
+    auto folder = peer_ctx.cluster.get_folders().by_id(folder_id);
+    if (folder) {
+        auto peer_folder = folder->get_folder_infos().by_device_id(peer_ctx.peer_sha256);
+        if (peer_folder) {
+            auto peer_file = peer_folder->get_file_infos().by_name(name);
+            if (peer_file && !peer_file->is_unreachable()) {
+                LOG_DEBUG(peer_ctx.log, "marking '{}' marking unreachable", peer_file);
+                peer_file->mark_unreachable(true);
+                push_back(new model::diff::modify::mark_reachable_t(*peer_file, *peer_folder, false));
+            }
+        }
+    }
+}
+
 void stack_ctx_t::push_checked(fs::payload::io_command_t command) {
-    if (get_actor_state() == rotor::state_t::OPERATIONAL) {
+    if (actor_state == rotor::state_t::OPERATIONAL) {
         auto requests_left = peer_ctx.cluster.get_write_requests();
         if (requests_left) {
             io_commands.emplace_back(std::move(command));
@@ -104,6 +124,7 @@ struct peer_context_t::folder_sync_t {
                 }
             }
         }
+        folder.reset();
     }
 
     void reset() noexcept { folder.reset(); }
@@ -161,6 +182,27 @@ struct peer_request_context_t final : fs::payload::extendended_context_t {
 
 /* ------------------------------------------------ */
 
+struct block_request_context_t final : fs::payload::extendended_context_t {
+    block_request_context_t(proto::Request request_) noexcept : request{std::move(request_)} {}
+
+    proto::Request request;
+};
+
+/* ------------------------------------------------ */
+
+void ack_block(stack_ctx_t &stack, block_ack_context_t *io_ctx, bool unlock_block) noexcept {
+    using namespace model::diff;
+    auto folder_id = io_ctx->folder->get_id();
+    auto name = std::string(io_ctx->target_file->get_name()->get_full_name());
+    auto device_id = utils::bytes_t(io_ctx->target_folder->get_device()->device_id().get_sha256());
+    auto hash = utils::bytes_t(io_ctx->block->get_hash());
+    auto diff = new modify::block_ack_t(std::move(name), std::string(folder_id), std::move(device_id), std::move(hash),
+                                        io_ctx->block_index, unlock_block);
+    stack.push_back(diff);
+}
+
+/* ------------------------------------------------ */
+
 peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &sequencer_,
                                utils::bytes_view_t peer_sha256_, int64_t request_pool_,
                                std::uint32_t outgoing_buffer_max_, std::uint_fast32_t blocks_max_requested_,
@@ -181,9 +223,19 @@ void peer_context_t::attach(spdlog::logger &log_) noexcept {
     *outgoing_buffer = 0;
 }
 
-void peer_context_t::detach() noexcept {
+void peer_context_t::detach(stack_context_t &context) noexcept {
     LOG_TRACE(log, "detach, blocks_requested = {}", rx_blocks_requested);
+    for (auto &[_, sync] : synchronizing_folders) {
+        sync->release(context);
+    }
+    synchronizing_folders.clear();
+    synchronizing_files.clear();
     postponed_files.clear();
+    if (file_iterator) {
+        auto peer = cluster.get_devices().by_sha256(peer_sha256);
+        peer->release_iterator(file_iterator);
+        file_iterator.reset();
+    }
 }
 
 void peer_context_t::pull_next(stack_context_t &context) noexcept {
@@ -196,10 +248,8 @@ void peer_context_t::pull_next(stack_context_t &context) noexcept {
     auto advances = std::uint_fast32_t{0};
     auto can_pull_more = [&]() -> bool {
         bool ignore = (rx_blocks_requested >= blocks_max_requested || request_pool < 0) // rx buff is going to be full
-#if 0
-                      || (state != r::state_t::OPERATIONAL)
-#endif
-                      || !cluster.get_write_requests() || advances > advances_per_iteration;
+                      || (context.get_state() != rotor::state_t::OPERATIONAL) || !cluster.get_write_requests() ||
+                      advances > advances_per_iteration;
         return !ignore;
     };
 OUTER:
@@ -254,7 +304,7 @@ OUTER:
                          peer_folder->get_folder()->get_label());
                 continue;
             }
-            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device(*cluster.get_device());
+            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device_id(peer_sha256);
             auto ld = compare_with_local(*file, local_file, *local_folder);
             if (ld == local_difference_t::content) {
                 auto bi = model::block_iterator_ptr_t();
@@ -290,6 +340,17 @@ OUTER:
             continue;
         }
         break;
+    }
+}
+
+void peer_context_t::cancel_sync(model::file_info_t *file) noexcept {
+    if (block_iterator && block_iterator->get_source() == file) {
+        block_iterator.reset();
+    }
+    postponed_files.forget(file);
+    auto id = file->get_full_id();
+    if (auto it = synchronizing_files.find(id); it != synchronizing_files.end()) {
+        synchronizing_files.erase(it);
     }
 }
 
@@ -428,6 +489,21 @@ void peer_context_t::io_clone_block(const model::file_block_t &file_block, model
     ctx.push(std::move(payload));
 }
 
+void peer_context_t::io_append_block(model::file_info_t &peer_file, model::folder_info_t &peer_folder,
+                                     uint32_t block_index, utils::bytes_t data, stack_context_t &ctx) {
+    auto &allocator = ctx.get_allocator();
+    auto path = peer_file.get_path(peer_folder, allocator);
+    auto file_size = peer_file.get_size();
+    auto block = const_cast<model::block_info_t *>(peer_file.iterate_blocks(block_index).next());
+    auto offset = peer_file.get_block_offset(block_index);
+    auto context = fs::payload::extendended_context_prt_t{};
+    context.reset(new block_ack_context_t(block, peer_file, peer_folder, block_index));
+    auto folder_id = std::string(peer_folder.get_folder()->get_id());
+    auto payload = fs::payload::append_block_t(std::move(context), std::move(folder_id), path.detach(), std::move(data),
+                                               offset, file_size);
+    ctx.push(std::move(payload));
+}
+
 void peer_context_t::io_finish_file(model::file_info_t *local_file, model::file_info_t &peer_file,
                                     model::folder_info_t &peer_folder, model::advance_action_t action,
                                     stack_context_t &ctx) {
@@ -470,6 +546,17 @@ void peer_context_t::io_update_meta(model::file_info_t &peer_file, model::folder
     ctx.push(std::move(payload));
 }
 
+auto peer_context_t::io_make_request_block(model::file_info_t &source, model::folder_info_t &source_fi,
+                                           proto::Request req, stack_context_t &ctx) -> fs::payload::io_command_t {
+    auto path = source.get_path(source_fi, ctx.get_allocator());
+    auto offset = proto::get_offset(req);
+    auto block_size = proto::get_size(req);
+    auto context = fs::payload::extendended_context_prt_t{};
+    context.reset(new block_request_context_t(std::move(req)));
+    auto payload = fs::payload::block_request_t(std::move(context), path.detach(), offset, block_size);
+    return payload;
+}
+
 auto peer_context_t::get_sync_info(model::folder_t &folder) noexcept -> folder_sync_t & {
     auto it = synchronizing_folders.find(&folder);
     if (it == synchronizing_folders.end()) {
@@ -494,6 +581,449 @@ void peer_context_t::acquire_block(const model::file_block_t &file_block, const 
     auto folder = folder_info.get_folder();
     LOG_TRACE(log, "acquire block '{}', {}", block->get_hash(), (const void *)block);
     get_sync_info(*folder).start_fetching(const_cast<model::block_info_t *>(block), context);
+}
+
+void peer_context_t::on_cluster_update() noexcept {
+    if (!file_iterator) {
+        auto peer = cluster.get_devices().by_sha256(peer_sha256);
+        file_iterator = peer->create_iterator(cluster);
+    }
+}
+
+void peer_context_t::on(const model::diff::peer::update_folder_t &diff, stack_context_t &) noexcept {
+    auto folder = cluster.get_folders().by_id(diff.folder_id);
+    auto &files_map = folder->get_folder_infos().by_device_id(peer_sha256)->get_file_infos();
+    for (auto &f : diff.files) {
+        auto file = files_map.by_name(proto::get_name(f));
+        cancel_sync(file.get());
+    }
+}
+
+void peer_context_t::on(const model::diff::modify::remove_files_t &diff, stack_context_t &) noexcept {
+    auto requesting_file = block_iterator ? block_iterator->get_source() : nullptr;
+    for (auto &key : diff.keys) {
+        auto full_id = utils::bytes_view_t(key).subspan(1);
+        if (requesting_file) {
+            if (requesting_file->get_full_id() == full_id) {
+                block_iterator.reset();
+                requesting_file = nullptr;
+            }
+        }
+        if (auto it = synchronizing_files.find(full_id); it != synchronizing_files.end()) {
+            it->second.forget(); // don't care about unlocking as the file is removed anyway
+            synchronizing_files.erase(it);
+        }
+    }
+}
+
+void peer_context_t::on(const model::diff::modify::block_ack_t &diff, stack_context_t &stack) noexcept {
+    auto folder = cluster.get_folders().by_id(diff.folder_id);
+    if (folder) {
+        auto &folder_infos = folder->get_folder_infos();
+        auto folder_info = folder_infos.by_device_id(diff.device_id);
+        if (folder_info) {
+            auto file = folder_info->get_file_infos().by_name(diff.file_name);
+            if (file) {
+                if (file->is_locally_available()) {
+                    auto local_fi = folder_infos.by_device(*cluster.get_device());
+                    if (local_fi) {
+                        auto it = synchronizing_files.find(file->get_full_id());
+                        if (it != synchronizing_files.end()) {
+                            auto &guard = it->second;
+                            if (!guard.finished) {
+                                guard.finished = true;
+                                auto local_file = local_fi->get_file_infos().by_name(diff.file_name);
+                                auto action = resolve(*file, local_file.get(), *local_fi);
+                                if (action != model::advance_action_t::ignore) {
+                                    LOG_TRACE(log, "on_block_update, finalizing '{}'", *file);
+                                    io_finish_file(local_file.get(), *file, *folder_info, action, stack);
+                                } else {
+                                    LOG_DEBUG(log, "on_block_update, already have actual '{}', noop", *file);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    auto block = release_block(diff.folder_id, diff.block_hash, stack);
+    if (diff.unlock_block) {
+        block->unlock();
+    }
+}
+
+auto peer_context_t::on(const model::diff::modify::mark_reachable_t &diff, stack_context_t &stack) noexcept -> pair_t {
+    auto &folder_id = diff.folder_id;
+    auto &file_name = diff.file_name;
+    auto folder = cluster.get_folders().by_id(folder_id);
+    auto &folder_infos = folder->get_folder_infos();
+    auto folder_info = folder_infos.by_device_id(diff.device_id);
+    auto file = folder_info->get_file_infos().by_name(file_name).get();
+    if (diff.device_id == peer_sha256) {
+        cancel_sync(file);
+    }
+    return {file, folder_info.get()};
+}
+
+auto peer_context_t::on(const model::diff::advance::advance_t &diff, stack_context_t &stack) noexcept -> pair_t {
+    auto folder = cluster.get_folders().by_id(diff.folder_id);
+    if (folder && !folder->is_suspended()) {
+        auto &folder_infos = folder->get_folder_infos();
+        auto &self = *cluster.get_device();
+        auto local_folder = folder_infos.by_device(self);
+        auto peer_folder = folder_infos.by_device_id(diff.peer_id);
+        auto local_file = model::file_info_ptr_t();
+        if (peer_folder) {
+            auto name = proto::get_name(diff.proto_source);
+            auto file = peer_folder->get_file_infos().by_name(name);
+            if (file) {
+                if (diff.peer_id == peer_sha256) {
+                    local_file = local_folder->get_file_infos().by_name(name);
+                    if (file->is_file() && file->iterate_blocks().get_total()) {
+                        cancel_sync(file.get());
+                    }
+                }
+            }
+        }
+        if (diff.peer_id == self.device_id().get_sha256()) {
+            auto name = proto::get_name(diff.proto_local);
+            local_file = local_folder->get_file_infos().by_name(name);
+            assert(local_file);
+        }
+        return {local_file.get(), local_folder.get()};
+    }
+    return {};
+}
+
+auto peer_context_t::on(proto::Response &message, stack_context_t &stack_ctx) noexcept -> response_continuation_t {
+    --rx_blocks_requested;
+
+    auto request_id = proto::get_id(message);
+    if (request_id > static_cast<std::int32_t>(block_requests.size()) || request_id < 0) {
+        LOG_WARN(log, "responce id = {} is incorrect, shut self down", request_id);
+        return cmd_down_self_t{};
+    }
+    auto request_context = std::move(block_requests[request_id]);
+    if (!request_context) {
+        LOG_WARN(log, "there was no request for responce id = {}, shut self down", request_id);
+        return cmd_down_self_t{};
+    }
+    auto peer_context = static_cast<peer_request_context_t *>(request_context.get());
+    block_request_next = request_id;
+
+    auto block_hash = proto::get_hash(peer_context->request);
+    auto folder_id = proto::get_folder(peer_context->request);
+    auto file_name = proto::get_name(peer_context->request);
+    auto folder = cluster.get_folders().by_id(folder_id);
+    auto peer_folder = model::folder_info_ptr_t();
+    auto file = model::file_info_ptr_t();
+    auto block = (const model::block_info_t *)(nullptr);
+    auto file_block = (const model::file_block_t *)(nullptr);
+
+    if (folder && !folder->is_suspended()) {
+        peer_folder = folder->get_folder_infos().by_device_id(peer_sha256);
+    }
+    if (peer_folder) {
+        auto f = peer_folder->get_file_infos().by_name(file_name);
+        if (f->get_sequence() == peer_context->sequence) {
+            file = std::move(f);
+        }
+    }
+    if (file) {
+        auto b = file->iterate_blocks(peer_context->block_index).next();
+        auto it = b->iterate_blocks();
+        while (auto fb = it.next()) {
+            if (fb->file() == file) {
+                file_block = fb;
+                block = b;
+                break;
+            }
+        }
+    }
+    if (!file_block) {
+        file = {};
+    }
+
+    bool try_next = true;
+    bool do_release_block = false;
+    auto data = utils::bytes_t();
+    if (stack_ctx.get_state() != rotor::state_t::OPERATIONAL) {
+        do_release_block = true;
+        try_next = false;
+        LOG_DEBUG(log, "on_block, file = '{}',  non-operational ignoring", file_name);
+    } else if (!file) {
+        LOG_DEBUG(log, "on_block, file '{}' is not longer available in '{}'", file_name, folder_id);
+        do_release_block = true;
+    } else {
+        auto code = proto::get_code(message);
+        auto code_int = (int)code;
+        if (code_int) {
+            do_release_block = true;
+            if (!file->is_unreachable()) {
+                LOG_WARN(log, "can't receive block from file '{}': {}", *file, code_int);
+                stack_ctx.mark_unreachable(file_name, folder_id);
+                cancel_sync(file.get());
+            }
+        } else {
+            data = std::move(proto::extract_data(message));
+        }
+    }
+    if (try_next) {
+        pull_next(stack_ctx);
+    }
+    if (do_release_block) {
+        release_block(folder_id, block_hash, stack_ctx);
+    }
+    if (!data.empty()) {
+        request_pool += block->get_size();
+        auto block_index = static_cast<std::int32_t>(file_block->block_index());
+        return cmd_hash_t{std::move(data), block_index, std::move(request_context)};
+    } else {
+        return cmd_noop{};
+    }
+}
+
+void peer_context_t::on(proto::Request &req, stack_context_t &stack_ctx) noexcept {
+    proto::Response res;
+    auto code = proto::ErrorCode::NO_BEP_ERROR;
+    auto forward = true;
+
+    auto folder_id = proto::get_folder(req);
+    auto folder = cluster.get_folders().by_id(folder_id);
+    auto local_folder = model::folder_info_ptr_t();
+    auto local_file = model::file_info_ptr_t();
+    if (!folder) {
+        code = proto::ErrorCode::NO_SUCH_FILE;
+    } else {
+        auto &folder_infos = folder->get_folder_infos();
+        if (folder->is_suspended()) {
+            LOG_WARN(log, "folder '{}' is suspended for requests", folder->get_label());
+            code = proto::ErrorCode::GENERIC;
+        } else {
+            auto peer_folder = folder_infos.by_device_id(peer_sha256);
+            if (!peer_folder) {
+                code = proto::ErrorCode::NO_SUCH_FILE;
+            } else {
+                local_folder = folder_infos.by_device(*cluster.get_device());
+                auto name = proto::get_name(req);
+                local_file = local_folder->get_file_infos().by_name(name);
+                if (!local_file) {
+                    code = proto::ErrorCode::NO_SUCH_FILE;
+                } else {
+                    if (!local_file->is_file()) {
+                        LOG_WARN(log, "attempt to request non-regular file: {}", *local_file);
+                        code = proto::ErrorCode::GENERIC;
+                    } else {
+                        if (tx_blocks_requested > blocks_max_requested * constants::tx_blocks_max_factor) {
+                            LOG_DEBUG(log, "peer requesting too many blocks ({}), enqueuing...", tx_blocks_requested);
+                            forward = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (code != proto::ErrorCode::NO_BEP_ERROR) {
+        if (stack_ctx.peer_actor_available) {
+            auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+            proto::set_id(res, proto::get_id(req));
+            proto::set_code(res, code);
+            auto data = proto::serialize(res, compression);
+            stack_ctx.push(std::move(data));
+        }
+    } else {
+        auto io_command = io_make_request_block(*local_file, *local_folder, std::move(req), stack_ctx);
+        if (forward) {
+            ++tx_blocks_requested;
+            stack_ctx.push(std::move(io_command));
+        } else {
+            block_read_queue.emplace_back(std::move(io_command));
+        }
+    }
+}
+
+void peer_context_t::on(const hasher::message::digest_t &res, stack_context_t &stack_ctx) noexcept {
+    auto peer_context = static_cast<peer_request_context_t *>(res.payload.context.get());
+
+    auto block_hash = proto::get_hash(peer_context->request);
+    auto folder_id = proto::get_folder(peer_context->request);
+    auto file_name = proto::get_name(peer_context->request);
+    auto folder = cluster.get_folders().by_id(folder_id);
+    auto peer_folder = model::folder_info_ptr_t();
+    auto file = model::file_info_ptr_t();
+    auto block = (const model::block_info_t *)(nullptr);
+    auto file_block = (const model::file_block_t *)(nullptr);
+
+    if (folder && !folder->is_suspended()) {
+        peer_folder = folder->get_folder_infos().by_device_id(peer_sha256);
+    }
+    if (peer_folder) {
+        auto f = peer_folder->get_file_infos().by_name(file_name);
+        if (f->get_sequence() == peer_context->sequence) {
+            file = std::move(f);
+        }
+    }
+    if (file) {
+        auto b = file->iterate_blocks(peer_context->block_index).next();
+        auto it = b->iterate_blocks();
+        while (auto fb = it.next()) {
+            if (fb->file() == file) {
+                file_block = fb;
+                block = b;
+                break;
+            }
+        }
+    }
+    if (!file_block) {
+        file = {};
+    }
+    bool do_release_block = false;
+    bool try_next = false;
+    auto &result = res.payload.result;
+    if (stack_ctx.get_state() != rotor::state_t::OPERATIONAL) {
+        LOG_DEBUG(log, "on_validation, non-operational, ingoring block from '{}'", file_name);
+        do_release_block = true;
+    } else if (!file) {
+        LOG_DEBUG(log, "on_validation, file '{}' is not longer available in '{}'", file_name, folder_id);
+        do_release_block = true;
+    } else if (!stack_ctx.peer_actor_available) {
+        LOG_DEBUG(log, "on_validation, file: '{}', peer is no longer available", file_name);
+        do_release_block = true;
+    } else {
+        if (result.has_error() || result.assume_value() != block->get_hash()) {
+            if (!file->is_unreachable()) {
+                if (result.has_error()) {
+                    LOG_WARN(log, "hashing error of '{}' : {}", *file, result.error());
+                } else {
+                    LOG_WARN(log, "digest mismatch for file '{}', expected '{}', got '{}'", *file, block->get_hash(),
+                             result.assume_value());
+                }
+                stack_ctx.mark_unreachable(file_name, folder_id);
+            }
+            do_release_block = true;
+            try_next = true;
+        } else {
+            auto &data = res.payload.data;
+            auto index = file_block->block_index();
+            auto already_have = file_block->is_locally_available();
+            LOG_TRACE(log, "{}, got block {}, already have: {}, write requests left = {}", *file, index,
+                      already_have ? "y" : "n", cluster.get_write_requests());
+            if (already_have) {
+                try_next = true;
+                do_release_block = true;
+            } else {
+                io_append_block(*file, *peer_folder, index, std::move(data), stack_ctx);
+            }
+        }
+    }
+    if (do_release_block) {
+        release_block(folder_id, block_hash, stack_ctx);
+        if (file) {
+            cancel_sync(file.get());
+        }
+    }
+    if (try_next) {
+        pull_next(stack_ctx);
+    }
+}
+
+void peer_context_t::postprocess_io(fs::payload::block_request_t &res, stack_context_t &ctx) noexcept {
+    --tx_blocks_requested;
+    if (!ctx.peer_actor_available) {
+        return;
+    }
+
+    auto io_ctx = static_cast<block_request_context_t *>(res.context.get());
+    proto::Response reply;
+    proto::set_id(reply, proto::get_id(io_ctx->request));
+    if (res.result.has_error()) {
+        proto::set_code(reply, proto::ErrorCode::GENERIC);
+    } else {
+        auto &data = res.result.assume_value();
+        proto::set_data(reply, std::move(data));
+    }
+
+    auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+    auto data = proto::serialize(reply, compression);
+    ctx.push(std::move(data));
+}
+
+void peer_context_t::postprocess_io(fs::payload::remote_copy_t &res, stack_context_t &ctx) noexcept {
+    using namespace model::diff::advance;
+    auto io_ctx = static_cast<file_context_t *>(res.context.get());
+    if (res.result) {
+        auto &allocator = ctx.get_allocator();
+        auto diff = advance_t::create(io_ctx->action, *io_ctx->peer_file, *io_ctx->peer_folder, sequencer, allocator);
+        ctx.push_back(diff.get());
+    } else {
+        auto name = io_ctx->peer_file->get_name()->get_full_name();
+        auto folder_id = io_ctx->peer_folder->get_folder()->get_id();
+        ctx.mark_unreachable(name, folder_id);
+    }
+}
+
+void peer_context_t::postprocess_io(fs::payload::append_block_t &res, stack_context_t &ctx) noexcept {
+    auto io_ctx = static_cast<block_ack_context_t *>(res.context.get());
+    if (res.result) {
+        ack_block(ctx, io_ctx, true);
+    } else {
+        auto name = io_ctx->target_file->get_name()->get_full_name();
+        auto folder_id = io_ctx->folder->get_id();
+        ctx.mark_unreachable(name, folder_id);
+    }
+}
+
+void peer_context_t::postprocess_io(fs::payload::clone_block_t &res, stack_context_t &ctx) noexcept {
+    auto io_ctx = static_cast<block_ack_context_t *>(res.context.get());
+    if (res.result) {
+        ack_block(ctx, io_ctx, false);
+    } else {
+        auto name = io_ctx->target_file->get_name()->get_full_name();
+        auto folder_id = io_ctx->folder->get_id();
+        ctx.mark_unreachable(name, folder_id);
+    }
+}
+
+void peer_context_t::postprocess_io(fs::payload::finish_file_t &res, stack_context_t &ctx) noexcept {
+    using namespace model::diff;
+    auto io_ctx = static_cast<file_context_t *>(res.context.get());
+
+    if (res.result) {
+        auto &allocator = ctx.get_allocator();
+        auto diff =
+            advance::advance_t::create(io_ctx->action, *io_ctx->peer_file, *io_ctx->peer_folder, sequencer, allocator);
+        ctx.push_back(diff.get());
+    } else {
+        auto name = io_ctx->peer_file->get_name()->get_full_name();
+        auto folder_id = io_ctx->peer_folder->get_folder()->get_id();
+        ctx.mark_unreachable(name, folder_id);
+    }
+}
+
+void peer_context_t::postprocess_io(fs::payload::update_meta_t &res, stack_context_t &ctx) noexcept {
+    using namespace model::diff;
+    auto io_ctx = static_cast<file_context_t *>(res.context.get());
+
+    if (res.result) {
+        auto &allocator = ctx.get_allocator();
+        auto diff =
+            advance::advance_t::create(io_ctx->action, *io_ctx->peer_file, *io_ctx->peer_folder, sequencer, allocator);
+        ctx.push_back(diff.get());
+    } else {
+        auto name = io_ctx->peer_file->get_name()->get_full_name();
+        auto folder_id = io_ctx->peer_folder->get_folder()->get_id();
+        ctx.mark_unreachable(name, folder_id);
+    }
+}
+
+model::block_info_ptr_t peer_context_t::release_block(std::string_view folder_id, utils::bytes_view_t hash,
+                                                      stack_context_t &stack) noexcept {
+    LOG_TRACE(log, "release block '{}'", hash);
+    auto block = get_sync_info(folder_id).finish_fetching(hash, stack);
+    postponed_files.advance(block);
+    return block;
 }
 
 auto peer_context_t::compare_with_local(model::file_info_t &peer_file, model::file_info_t *local_file,
