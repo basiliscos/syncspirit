@@ -173,7 +173,8 @@ void peer_actor_t::on_write(std::size_t sz) noexcept {
     resources->release(resource::io_write);
     LOG_TRACE(log, "on_write, {} bytes", sz);
     if (controller) {
-        auto reported = std::min(static_cast<std::uint32_t>(sz), *tx_bytes_in_progress);
+        using sz_t = std::remove_reference_t<decltype(*tx_bytes_in_progress)>;
+        auto reported = std::min(static_cast<sz_t>(sz), *tx_bytes_in_progress);
         if (reported) {
             *tx_bytes_in_progress -= reported;
             send<payload::tx_signal_t>(controller);

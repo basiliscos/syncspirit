@@ -14,6 +14,7 @@
 #include "model/misc/postponed_files.h"
 #include "model/misc/sequencer.h"
 #include "utils/log.h"
+#include <boost/smart_ptr/local_shared_ptr.hpp>
 
 namespace syncspirit::net {
 
@@ -52,6 +53,7 @@ struct SYNCSPIRIT_API peer_context_t {
 
     using io_queue_t = std::list<fs::payload::io_command_t>;
     using block_requests_t = std::vector<fs::payload::extendended_context_prt_t>;
+    using tx_size_ptr_t = boost::local_shared_ptr<std::uint_fast32_t>;
 
     peer_context_t(model::cluster_t &cluster, model::sequencer_t &sequencer, utils::bytes_view_t peer_sha256,
                    int64_t request_pool, std::uint32_t outgoing_buffer_max, std::uint_fast32_t blocks_max_requested,
@@ -73,6 +75,7 @@ struct SYNCSPIRIT_API peer_context_t {
     // session
     std::uint_fast32_t rx_blocks_requested{0};
     std::uint_fast32_t tx_blocks_requested{0};
+    tx_size_ptr_t outgoing_buffer;
 
     // kept
     int64_t request_pool;

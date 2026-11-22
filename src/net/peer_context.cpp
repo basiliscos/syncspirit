@@ -169,6 +169,7 @@ peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &s
       outgoing_buffer_max{outgoing_buffer_max_}, blocks_max_requested{blocks_max_requested_},
       advances_per_iteration{advances_per_iteration_} {
     block_requests.resize(blocks_max_requested);
+    outgoing_buffer.reset(new std::uint_fast32_t(0));
 }
 
 peer_context_t::~peer_context_t() {}
@@ -177,6 +178,7 @@ void peer_context_t::attach(spdlog::logger &log_) noexcept {
     log = &log_;
     rx_blocks_requested = 0;
     tx_blocks_requested = 0;
+    *outgoing_buffer = 0;
 }
 
 void peer_context_t::detach() noexcept {

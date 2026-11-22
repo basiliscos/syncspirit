@@ -135,7 +135,7 @@ struct C::stack_context_t : model::diff::diff_assember_t {
         }
         if (!peer_data.empty()) {
             if (actor.peer_address) {
-                *actor.outgoing_buffer += static_cast<uint32_t>(peer_data.size());
+                *actor.peer_ctx.outgoing_buffer += static_cast<std::uint_fast32_t>(peer_data.size());
                 actor.send<payload::transfer_data_t>(actor.peer_address, std::move(peer_data));
             } else {
                 LOG_DEBUG(actor.log, "peer is no longer available, send has been ignored");
@@ -292,7 +292,6 @@ controller_actor_t::controller_actor_t(config_t &config)
         assert(peer_state.is_online());
         assert(hasher_threads);
         assert(config.peer_context);
-        outgoing_buffer.reset(new std::uint32_t(0));
     }
 }
 
@@ -309,7 +308,6 @@ void controller_actor_t::configure(r::plugin::plugin_base_t &plugin) noexcept {
         id += std::to_string(peer_ctx.instance);
         p.set_identity(id, false);
         log = utils::get_logger(identity, flush_logs);
-        peer_ctx.attach(*log);
     });
     plugin.with_casted<hasher::hasher_plugin_t>([&](auto &p) {
         hasher = &p;
@@ -343,8 +341,9 @@ void controller_actor_t::on_start() noexcept {
         return do_shutdown();
     }
 
+    peer_ctx.attach(*log);
     auto stack_ctx = stack_context_t(*this);
-    send<payload::controller_up_t>(coordinator, address, my_url->clone(), peer->device_id(), outgoing_buffer);
+    send<payload::controller_up_t>(coordinator, address, my_url->clone(), peer->device_id(), peer_ctx.outgoing_buffer);
     send_cluster_config(stack_ctx);
     resources->acquire(resource::peer);
     LOG_INFO(log, "is online (connection: {})", my_url);
@@ -407,7 +406,7 @@ void controller_actor_t::send_new_indices() noexcept {
 }
 
 void controller_actor_t::on_tx_signal(message::tx_signal_t &) noexcept {
-    LOG_TRACE(log, "on_tx_signal, outgoing buff size is {} bytes", *outgoing_buffer);
+    LOG_TRACE(log, "on_tx_signal, outgoing buff size is {} bytes", *peer_ctx.outgoing_buffer);
     auto stack_ctx = stack_context_t(*this);
     push_pending(stack_ctx);
 }
@@ -477,7 +476,7 @@ void controller_actor_t::push_pending(stack_context_t &ctx) noexcept {
     };
 
     auto expected_sz = std::uint32_t(0);
-    while (expected_sz < peer_ctx.outgoing_buffer_max - *outgoing_buffer) {
+    while (expected_sz < peer_ctx.outgoing_buffer_max - *peer_ctx.outgoing_buffer) {
         auto [file_info, folder_info, first] = updates_streamer->next();
         if (file_info) {
             expected_sz += file_info->expected_meta_size();

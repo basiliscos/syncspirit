@@ -195,7 +195,7 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     r::address_ptr_t peer_address;
     r::address_ptr_t fs_address;
     // generic
-    tx_size_ptr_t outgoing_buffer;
+    // tx_size_ptr_t outgoing_buffer;
     // std::uint_fast32_t rx_blocks_requested;
     // std::uint_fast32_t tx_blocks_requested;
 
