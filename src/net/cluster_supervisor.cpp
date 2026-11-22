@@ -41,7 +41,20 @@ auto cluster_supervisor_t::operator()(const model::diff::contact::peer_state_t &
                   (int)conn_state, diff.has_been_online, launch_controller, (void *)fs_address.get());
         if (launch_controller) {
             auto &bep = config.bep_config;
-            auto instance = ++device_instance_map[peer->device_id().get_uint()];
+            auto sha256 = peer->device_id().get_sha256();
+            auto it = peer_contextes.find(sha256);
+            if (it == peer_contextes.end()) {
+                auto &hasher_threads = config.hasher_threads;
+                std::uint32_t blocks_max_requested =
+                    bep.blocks_max_requested ? bep.blocks_max_requested : hasher_threads * 2;
+                it = peer_contextes
+                         .emplace(std::piecewise_construct, std::forward_as_tuple(utils::bytes_t(sha256)),
+                                  std::forward_as_tuple(*cluster, sha256, bep.rx_buff_size, bep.tx_buff_limit,
+                                                        blocks_max_requested, bep.advances_per_iteration))
+                         .first;
+            }
+            auto &peer_ctx = it->second;
+            ++peer_ctx.instance;
             create_actor<controller_actor_t>()
                 .cluster(cluster)
                 .sequencer(sequencer)
@@ -49,14 +62,10 @@ auto cluster_supervisor_t::operator()(const model::diff::contact::peer_state_t &
                 .peer(peer)
                 .peer_addr(diff.peer_addr)
                 .fs_address(fs_address)
-                .blocks_max_requested(bep.blocks_max_requested)
-                .advances_per_iteration(bep.advances_per_iteration)
-                .outgoing_buffer_max(bep.tx_buff_limit)
-                .request_pool(bep.rx_buff_size)
                 .hasher_threads(config.hasher_threads)
                 .default_path(config.default_location)
                 .flush_logs(config.flush_logs)
-                .instance(instance)
+                .peer_context(&peer_ctx)
                 .finish();
         }
     }

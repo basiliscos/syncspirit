@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Ivan Baidakou
+
+#pragma once
+
+#include <cstdint>
+#include <rotor/actor_base.h>
+#include "constants.h"
+#include "fs/messages.h"
+#include "model/block_info.h"
+#include "model/diff/diff_assembler.h"
+#include "model/misc/block_iterator.h"
+#include "model/misc/file_iterator.h"
+#include "model/misc/postponed_files.h"
+#include "utils/log.h"
+
+namespace syncspirit::net {
+
+struct SYNCSPIRIT_API peer_context_t {
+    struct SYNCSPIRIT_API stack_context_t : model::diff::diff_assember_t {
+        using parent_t = model::diff::diff_assember_t;
+        using allocator_t = std::pmr::polymorphic_allocator<char>;
+
+        stack_context_t(peer_context_t &peer_ctx_) noexcept
+            : parent_t{constants::diffs_batch}, pool(buffer.data(), buffer.size()), allocator(&pool),
+              locked_blocks{allocator}, peer_ctx{peer_ctx_} {}
+
+        bool is_locked(const model::block_info_t &block) noexcept;
+        void lock_block(model::block_info_t &block) noexcept;
+        allocator_t &get_allocator() noexcept;
+        void push(fs::payload::clone_block_t command) noexcept;
+        void push(utils::bytes_t data) noexcept;
+        virtual rotor::state_t get_actor_state() const noexcept = 0;
+
+      protected:
+        using commands_t = std::vector<fs::payload::io_command_t>;
+        using locked_blocks_t = std::pmr::unordered_set<const model::block_info_t *>;
+
+        void push_checked(fs::payload::io_command_t command);
+
+        commands_t io_commands;
+        utils::bytes_t peer_data;
+        std::array<std::byte, 1024 * 128> buffer = {};
+        std::pmr::monotonic_buffer_resource pool;
+        allocator_t allocator;
+        locked_blocks_t locked_blocks;
+        peer_context_t &peer_ctx;
+    };
+
+    using io_queue_t = std::list<fs::payload::io_command_t>;
+    using block_requests_t = std::vector<fs::payload::extendended_context_prt_t>;
+
+    peer_context_t(model::cluster_t &cluster, utils::bytes_view_t peer_sha256, int64_t request_pool,
+                   std::uint32_t outgoing_buffer_max, std::uint_fast32_t blocks_max_requested,
+                   std::uint32_t advances_per_iteration) noexcept;
+    ~peer_context_t();
+    void attach(spdlog::logger &log) noexcept;
+    void detach() noexcept;
+    void pull_next(stack_context_t &) noexcept;
+
+    spdlog::logger *log = nullptr;
+    model::cluster_t &cluster;
+    utils::bytes_t peer_sha256;
+    // constants
+    std::uint_fast32_t outgoing_buffer_max;
+    std::uint_fast32_t blocks_max_requested;
+    std::uint_fast32_t advances_per_iteration;
+
+    // session
+    std::uint_fast32_t rx_blocks_requested{0};
+    std::uint_fast32_t tx_blocks_requested{0};
+
+    // kept
+    int64_t request_pool;
+    std::uint_fast32_t instance = 0;
+    model::file_iterator_ptr_t file_iterator;
+    model::block_iterator_ptr_t block_iterator;
+    model::postponed_files_t postponed_files;
+#if 0
+    synchronizing_files_t synchronizing_files;
+#endif
+    block_requests_t block_requests;
+    std::uint_fast32_t block_request_next = 0;
+    io_queue_t block_write_queue;
+    io_queue_t block_read_queue;
+
+  private:
+    struct folder_sync_t;
+    using folder_sync_ptr_t = std::unique_ptr<folder_sync_t>;
+    using synchronizing_folders_t = std::unordered_map<model::folder_ptr_t, folder_sync_ptr_t>;
+
+    folder_sync_t &get_sync_info(model::folder_t &folder) noexcept;
+    folder_sync_t &get_sync_info(std::string_view folder_id) noexcept;
+
+    void preprocess_block(model::file_block_t &block, const model::folder_info_t &source_folder,
+                          stack_context_t &) noexcept;
+    void acquire_block(const model::file_block_t &block, const model::folder_info_t &folder_info,
+                       stack_context_t &) noexcept;
+    void io_clone_block(const model::file_block_t &file_block, model::folder_info_t &target_fi, stack_context_t &);
+
+    synchronizing_folders_t synchronizing_folders;
+};
+
+} // namespace syncspirit::net

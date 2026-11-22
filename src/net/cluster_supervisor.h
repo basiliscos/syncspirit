@@ -8,6 +8,7 @@
 #include "model_actor.hpp"
 #include "model/diff/cluster_visitor.h"
 #include "model/misc/sequencer.h"
+#include "peer_context.h"
 #include <boost/asio.hpp>
 #include <rotor/asio.hpp>
 #include <unordered_map>
@@ -48,7 +49,7 @@ struct SYNCSPIRIT_API cluster_supervisor_t final : public model_actor_t<ra::supe
             return std::move(*static_cast<typename base_t::builder_t *>(this));
         }
     };
-    using device_instance_map_t = std::unordered_map<std::uint64_t, std::uint_fast32_t>;
+    using peer_contextes_t = std::unordered_map<utils::bytes_t, peer_context_t, utils::bytes_hash_t, std::equal_to<>>;
 
     explicit cluster_supervisor_t(config_t &config);
     void configure(r::plugin::plugin_base_t &plugin) noexcept override;
@@ -62,7 +63,7 @@ struct SYNCSPIRIT_API cluster_supervisor_t final : public model_actor_t<ra::supe
     config::main_t config;
     model::sequencer_ptr_t sequencer;
     r::address_ptr_t fs_address;
-    device_instance_map_t device_instance_map;
+    peer_contextes_t peer_contextes;
 };
 
 } // namespace net

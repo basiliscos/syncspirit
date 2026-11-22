@@ -5,6 +5,7 @@
 #include "names.h"
 #include "constants.h"
 #include "model/diff/advance/advance.h"
+#include "model/diff/diff_assembler.h"
 #include "model/diff/contact/peer_state.h"
 #include "model/diff/local/synchronization_finish.h"
 #include "model/diff/local/synchronization_start.h"
@@ -97,23 +98,23 @@ struct C::stack_context_t : model::diff::diff_assember_t {
         if (actor.state == r::state_t::OPERATIONAL) {
             auto requests_left = actor.cluster->get_write_requests();
             auto sent = 0;
-            while (requests_left > 0 && !actor.block_write_queue.empty()) {
-                auto &io_command = actor.block_write_queue.front();
+            while (requests_left > 0 && !actor.peer_ctx.block_write_queue.empty()) {
+                auto &io_command = actor.peer_ctx.block_write_queue.front();
                 io_commands.emplace_back(std::move(io_command));
                 --requests_left;
                 ++sent;
-                actor.block_write_queue.pop_front();
+                actor.peer_ctx.block_write_queue.pop_front();
             }
             if (sent) {
                 // LOG_TRACE(log, "{} block writes sent, requests left = {}", sent, requests_left);
                 actor.cluster->modify_write_requests(-sent);
             }
-            auto max_block_read = actor.blocks_max_requested * constants::tx_blocks_max_factor;
-            while (!actor.block_read_queue.empty() && (actor.tx_blocks_requested <= max_block_read)) {
-                ++actor.tx_blocks_requested;
-                auto &cmd = actor.block_read_queue.front();
+            auto max_block_read = actor.peer_ctx.blocks_max_requested * constants::tx_blocks_max_factor;
+            while (!actor.peer_ctx.block_read_queue.empty() && (actor.peer_ctx.tx_blocks_requested <= max_block_read)) {
+                ++actor.peer_ctx.tx_blocks_requested;
+                auto &cmd = actor.peer_ctx.block_read_queue.front();
                 io_commands.emplace_back(std::move(cmd));
-                actor.block_read_queue.pop_front();
+                actor.peer_ctx.block_read_queue.pop_front();
             }
             if (!io_commands.empty()) {
                 auto &self = actor.get_address();
@@ -195,7 +196,7 @@ struct C::stack_context_t : model::diff::diff_assember_t {
                 io_commands.emplace_back(std::move(command));
                 actor.cluster->modify_write_requests(-1);
             } else {
-                actor.block_write_queue.emplace_back(std::move(command));
+                actor.peer_ctx.block_write_queue.emplace_back(std::move(command));
             }
         }
     }
@@ -283,18 +284,15 @@ struct C::folder_synchronization_t {
 controller_actor_t::controller_actor_t(config_t &config)
     : parent_t{config}, sequencer{std::move(config.sequencer)}, peer{config.peer},
       peer_state{peer->get_state().clone()}, peer_address{config.peer_addr}, fs_address{config.fs_address},
-      rx_blocks_requested{0}, tx_blocks_requested{0}, outgoing_buffer_max{config.outgoing_buffer_max},
-      request_pool{config.request_pool}, hasher_threads{config.hasher_threads},
-      advances_per_iteration{config.advances_per_iteration}, default_path(std::move(config.default_path)),
-      instance{config.instance}, announced{false}, flush_logs{config.flush_logs} {
+      peer_ctx(*config.peer_context), hasher_threads{config.hasher_threads},
+      default_path(std::move(config.default_path)), announced{false}, flush_logs{config.flush_logs} {
     {
         assert(cluster);
         assert(sequencer);
         assert(peer_state.is_online());
         assert(hasher_threads);
-        blocks_max_requested = config.blocks_max_requested ? config.blocks_max_requested : hasher_threads * 2;
+        assert(config.peer_context);
         outgoing_buffer.reset(new std::uint32_t(0));
-        block_requests.resize(blocks_max_requested);
     }
 }
 
@@ -308,9 +306,10 @@ void controller_actor_t::configure(r::plugin::plugin_base_t &plugin) noexcept {
         id += "net.controller/";
         id += peer->device_id().get_short();
         id += "/";
-        id += std::to_string(instance);
+        id += std::to_string(peer_ctx.instance);
         p.set_identity(id, false);
         log = utils::get_logger(identity, flush_logs);
+        peer_ctx.attach(*log);
     });
     plugin.with_casted<hasher::hasher_plugin_t>([&](auto &p) {
         hasher = &p;
@@ -364,11 +363,11 @@ void controller_actor_t::shutdown_start() noexcept {
 }
 
 void controller_actor_t::shutdown_finish() noexcept {
-    LOG_TRACE(log, "shutdown_finish, blocks_requested = {}", rx_blocks_requested);
+    peer_ctx.detach();
     peer->release_iterator(file_iterator);
     file_iterator.reset();
     synchronizing_folders.clear();
-    postponed_files.clear();
+
     synchronizing_files.clear();
     if (announced) {
         send<payload::controller_down_t>(coordinator, address, peer_address);
@@ -478,7 +477,7 @@ void controller_actor_t::push_pending(stack_context_t &ctx) noexcept {
     };
 
     auto expected_sz = std::uint32_t(0);
-    while (expected_sz < outgoing_buffer_max - *outgoing_buffer) {
+    while (expected_sz < peer_ctx.outgoing_buffer_max - *outgoing_buffer) {
         auto [file_info, folder_info, first] = updates_streamer->next();
         if (file_info) {
             expected_sz += file_info->expected_meta_size();
@@ -515,12 +514,13 @@ void controller_actor_t::pull_next(stack_context_t &context) noexcept {
         return;
     }
     LOG_TRACE(log, "pull_next (pull_signal_t), blocks requested = {}, request pool = {}, cluster write reqs = {}",
-              rx_blocks_requested, request_pool, cluster->get_write_requests());
+              peer_ctx.rx_blocks_requested, peer_ctx.request_pool, cluster->get_write_requests());
     auto advances = std::uint_fast32_t{0};
     auto can_pull_more = [&]() -> bool {
-        bool ignore = (rx_blocks_requested >= blocks_max_requested || request_pool < 0) // rx buff is going to be full
+        bool ignore = (peer_ctx.rx_blocks_requested >= peer_ctx.blocks_max_requested ||
+                       peer_ctx.request_pool < 0)           // rx buff is going to be full
                       || (state != r::state_t::OPERATIONAL) // request pool sz = 32505856e are shutting down
-                      || !cluster->get_write_requests() || advances > advances_per_iteration;
+                      || !cluster->get_write_requests() || advances > peer_ctx.advances_per_iteration;
         return !ignore;
     };
 
@@ -535,7 +535,7 @@ OUTER:
                 if (!context.is_locked(*block)) {
                     preprocess_block(file_block, *fi, context);
                 } else {
-                    postponed_files.postpone(block, file_block.file());
+                    peer_ctx.postponed_files.postpone(block, file_block.file());
                 }
                 continue;
             } else {
@@ -545,7 +545,7 @@ OUTER:
             continue;
         }
         if (!block_iterator) {
-            auto file = postponed_files.get_ready();
+            auto file = peer_ctx.postponed_files.get_ready();
             if (file) {
                 auto folder_uuid = file->get_folder_uuid();
                 auto fi = (model::folder_info_t *)(nullptr);
@@ -780,29 +780,29 @@ void controller_actor_t::preprocess_block(model::file_block_t &file_block, const
         io_clone_block(file_block, *target_fi, ctx);
     } else {
         ctx.lock_block(*block);
-        auto request_id = block_request_next;
-        for (std::uint_fast32_t i = 0; i < blocks_max_requested; ++i) {
-            if (!block_requests[request_id]) {
-                if (request_id + 1 >= blocks_max_requested) {
-                    block_request_next = 0;
+        auto request_id = peer_ctx.block_request_next;
+        for (std::uint_fast32_t i = 0; i < peer_ctx.blocks_max_requested; ++i) {
+            if (!peer_ctx.block_requests[request_id]) {
+                if (request_id + 1 >= peer_ctx.blocks_max_requested) {
+                    peer_ctx.block_request_next = 0;
                 } else {
-                    block_request_next = request_id + 1;
+                    peer_ctx.block_request_next = request_id + 1;
                 }
                 break;
             } else {
                 ++request_id;
-                if (request_id >= blocks_max_requested) {
+                if (request_id >= peer_ctx.blocks_max_requested) {
                     request_id = 0;
                 }
             }
         }
-        assert(block_request_next < blocks_max_requested);
-        assert(!block_requests[request_id]);
+        assert(peer_ctx.block_request_next < peer_ctx.blocks_max_requested);
+        assert(!peer_ctx.block_requests[request_id]);
 
         auto sz = block->get_size();
 
         LOG_TRACE(log, "requesting block '{}', file '{}', index = {} of {} ({} bytes), pool sz = {}, req.id = {}", hash,
-                  *file, file_block.block_index(), last_index, sz, request_pool, request_id);
+                  *file, file_block.block_index(), last_index, sz, peer_ctx.request_pool, request_id);
 
         proto::Request req;
         proto::set_id(req, static_cast<std::int32_t>(request_id));
@@ -816,9 +816,9 @@ void controller_actor_t::preprocess_block(model::file_block_t &file_block, const
 
         auto context = fs::payload::extendended_context_prt_t{};
         context.reset(new peer_request_context_t(std::move(req), file->get_sequence(), file_block.block_index()));
-        block_requests[request_id] = std::move(context);
-        ++rx_blocks_requested;
-        request_pool -= (int64_t)sz;
+        peer_ctx.block_requests[request_id] = std::move(context);
+        ++peer_ctx.rx_blocks_requested;
+        peer_ctx.request_pool -= (int64_t)sz;
     }
 }
 
@@ -1133,8 +1133,10 @@ void controller_actor_t::on_message(proto::Request &req, stack_context_t &ctx) n
                         LOG_WARN(log, "attempt to request non-regular file: {}", *local_file);
                         code = proto::ErrorCode::GENERIC;
                     } else {
-                        if (tx_blocks_requested > blocks_max_requested * constants::tx_blocks_max_factor) {
-                            LOG_DEBUG(log, "peer requesting too many blocks ({}), enqueuing...", tx_blocks_requested);
+                        if (peer_ctx.tx_blocks_requested >
+                            peer_ctx.blocks_max_requested * constants::tx_blocks_max_factor) {
+                            LOG_DEBUG(log, "peer requesting too many blocks ({}), enqueuing...",
+                                      peer_ctx.tx_blocks_requested);
                             forward = false;
                         }
                     }
@@ -1153,29 +1155,29 @@ void controller_actor_t::on_message(proto::Request &req, stack_context_t &ctx) n
     } else {
         auto io_command = io_make_request_block(*local_file, *local_folder, std::move(req), ctx);
         if (forward) {
-            ++tx_blocks_requested;
+            ++peer_ctx.tx_blocks_requested;
             ctx.push(std::move(io_command));
         } else {
-            block_read_queue.emplace_back(std::move(io_command));
+            peer_ctx.block_read_queue.emplace_back(std::move(io_command));
         }
     }
 }
 
 void controller_actor_t::on_message(proto::Response &message, stack_context_t &ctx) noexcept {
-    --rx_blocks_requested;
+    --peer_ctx.rx_blocks_requested;
 
     auto request_id = proto::get_id(message);
-    if (request_id > static_cast<std::int32_t>(block_requests.size()) || request_id < 0) {
+    if (request_id > static_cast<std::int32_t>(peer_ctx.block_requests.size()) || request_id < 0) {
         LOG_WARN(log, "responce id = {} is incorrect, shut self down", request_id);
         return do_shutdown();
     }
-    auto request_context = std::move(block_requests[request_id]);
+    auto request_context = std::move(peer_ctx.block_requests[request_id]);
     if (!request_context) {
         LOG_WARN(log, "there was no request for responce id = {}, shut self down", request_id);
         return do_shutdown();
     }
     auto peer_context = static_cast<peer_request_context_t *>(request_context.get());
-    block_request_next = request_id;
+    peer_ctx.block_request_next = request_id;
 
     auto block_hash = proto::get_hash(peer_context->request);
     auto folder_id = proto::get_folder(peer_context->request);
@@ -1234,7 +1236,7 @@ void controller_actor_t::on_message(proto::Response &message, stack_context_t &c
             auto data = utils::bytes_t(proto::extract_data(message));
             // auto hash = file_block->block()->get_hash();
             // auto hash_bytes = utils::bytes_t(hash.begin(), hash.end());
-            request_pool += block->get_size();
+            peer_ctx.request_pool += block->get_size();
 
             hasher->calc_digest(std::move(data), file_block->block_index(), address, std::move(request_context));
             resources->acquire(resource::hash);
@@ -1249,7 +1251,7 @@ void controller_actor_t::on_message(proto::Response &message, stack_context_t &c
 }
 
 void controller_actor_t::postprocess_io(fs::payload::block_request_t &res, stack_context_t &ctx) noexcept {
-    --tx_blocks_requested;
+    --peer_ctx.tx_blocks_requested;
     if (!peer_address) {
         return;
     }
@@ -1473,7 +1475,7 @@ auto controller_actor_t::release_block(std::string_view folder_id, utils::bytes_
                                        stack_context_t &context) noexcept -> model::block_info_ptr_t {
     LOG_TRACE(log, "release block '{}'", hash);
     auto block = get_sync_info(folder_id).finish_fetching(hash, context);
-    postponed_files.advance(block);
+    peer_ctx.postponed_files.advance(block);
     return block;
 }
 
@@ -1481,8 +1483,8 @@ void controller_actor_t::cancel_sync(model::file_info_t *file) noexcept {
     if (block_iterator && block_iterator->get_source() == file) {
         block_iterator.reset();
     }
+    peer_ctx.postponed_files.forget(file);
     auto id = file->get_full_id();
-    postponed_files.forget(file);
     if (auto it = synchronizing_files.find(id); it != synchronizing_files.end()) {
         synchronizing_files.erase(it);
     }

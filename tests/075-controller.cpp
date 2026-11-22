@@ -116,6 +116,7 @@ struct fixture_t {
     using target_ptr_t = r::intrusive_ptr_t<net::controller_actor_t>;
     using io_commands_t = fs::message::io_commands_t;
     using io_commands_t_ptr_t = r::intrusive_ptr_t<io_commands_t>;
+    using peer_context_prt_t = std::unique_ptr<net::peer_context_t>;
 
     fixture_t(bool auto_start_, int64_t max_sequence_, bool auto_share_ = true) noexcept
         : auto_start{auto_start_}, auto_share{auto_share_}, max_sequence{max_sequence_} {
@@ -135,16 +136,16 @@ struct fixture_t {
         sup->do_process();
 
         auto [hashers, concurrent_blocks] = get_hash_config();
+        peer_context.reset(new net::peer_context_t(*cluster, peer_device->device_id().get_sha256(), 1024, 1024 * 1024,
+                                                   concurrent_blocks, 10));
         target = sup->create_actor<controller_actor_t>()
+                     .peer_context(peer_context.get())
                      .peer(peer_device)
                      .peer_addr(peer_actor->get_address())
                      .fs_address(sup->get_address())
-                     .request_pool(1024)
-                     .outgoing_buffer_max(1024'000)
                      .cluster(cluster)
                      .sequencer(sup->sequencer)
                      .timeout(timeout)
-                     .blocks_max_requested(concurrent_blocks)
                      .hasher_threads(hashers)
                      .finish();
 
@@ -232,6 +233,7 @@ struct fixture_t {
     }
 
     utils::logger_t log;
+    peer_context_prt_t peer_context;
     bool auto_start;
     bool auto_share;
     int64_t max_sequence;

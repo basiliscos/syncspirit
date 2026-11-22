@@ -7,16 +7,15 @@
 #include "model_actor.hpp"
 #include "model/messages.h"
 #include "model/diff/cluster_visitor.h"
-#include "model/diff/diff_assembler.h"
 #include "model/misc/file_iterator.h"
 #include "model/misc/block_iterator.h"
-#include "model/misc/postponed_files.h"
 #include "model/misc/updates_streamer.h"
 #include "model/misc/sequencer.h"
 #include "hasher/messages.h"
 #include "hasher/hasher_plugin.h"
 #include "fs/messages.h"
 #include "utils/path.h"
+#include "peer_context.h"
 
 #include <unordered_map>
 #include <optional>
@@ -34,17 +33,13 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     struct config_t : parent_t::config_t {
         using base_t = model_actor_t<r::actor_base_t>::config_t;
         using base_t::base_t;
-        int64_t request_pool;
         model::sequencer_ptr_t sequencer;
         model::device_ptr_t peer;
         r::address_ptr_t peer_addr;
         uint32_t hasher_threads;
-        uint32_t blocks_max_requested = 0;
-        uint32_t outgoing_buffer_max = 0;
-        std::uint32_t advances_per_iteration = 10;
         utils::path_t default_path;
         r::address_ptr_t fs_address;
-        std::uint_fast32_t instance = 1;
+        peer_context_t *peer_context{nullptr};
         bool flush_logs = false;
     };
 
@@ -53,10 +48,6 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
         using base_t = parent_t::template config_builder_t<Actor>;
         using base_t::base_t;
 
-        builder_t &&request_pool(int64_t value) && noexcept {
-            base_t::config.request_pool = value;
-            return std::move(*static_cast<typename base_t::builder_t *>(this));
-        }
         builder_t &&peer(const model::device_ptr_t &value) && noexcept {
             base_t::config.peer = value;
             return std::move(*static_cast<typename base_t::builder_t *>(this));
@@ -77,18 +68,6 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
             base_t::config.hasher_threads = value;
             return std::move(*static_cast<typename base_t::builder_t *>(this));
         }
-        builder_t &&blocks_max_requested(uint32_t value) && noexcept {
-            base_t::config.blocks_max_requested = value;
-            return std::move(*static_cast<typename base_t::builder_t *>(this));
-        }
-        builder_t &&advances_per_iteration(uint32_t value) && noexcept {
-            base_t::config.advances_per_iteration = value;
-            return std::move(*static_cast<typename base_t::builder_t *>(this));
-        }
-        builder_t &&outgoing_buffer_max(uint32_t value) && noexcept {
-            base_t::config.outgoing_buffer_max = value;
-            return std::move(*static_cast<typename base_t::builder_t *>(this));
-        }
         builder_t &&sequencer(model::sequencer_ptr_t value) && noexcept {
             base_t::config.sequencer = std::move(value);
             return std::move(*static_cast<typename base_t::builder_t *>(this));
@@ -101,8 +80,8 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
             base_t::config.flush_logs = value;
             return std::move(*static_cast<typename base_t::builder_t *>(this));
         }
-        builder_t &&instance(std::uint_fast32_t value) && noexcept {
-            base_t::config.instance = value;
+        builder_t &&peer_context(peer_context_t *value) && noexcept {
+            base_t::config.peer_context = value;
             return std::move(*static_cast<typename base_t::builder_t *>(this));
         }
     };
@@ -145,7 +124,6 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     using postponed_files_t = std::unordered_set<model::file_info_ptr_t>;
     using updates_streamer_ptr_t = std::unique_ptr<model::updates_streamer_t>;
     using tx_size_ptr_t = payload::controller_up_t::tx_size_ptr_t;
-    using block_requests_t = std::vector<fs::payload::extendended_context_prt_t>;
 
     void on_peer_down(message::peer_down_t &message) noexcept;
     void on_forward(message::forwarded_messages_t &message) noexcept;
@@ -218,31 +196,25 @@ struct SYNCSPIRIT_API controller_actor_t final : public model_actor_t<r::actor_b
     r::address_ptr_t fs_address;
     // generic
     tx_size_ptr_t outgoing_buffer;
-    std::uint_fast32_t rx_blocks_requested;
-    std::uint_fast32_t tx_blocks_requested;
-    uint32_t outgoing_buffer_max;
+    // std::uint_fast32_t rx_blocks_requested;
+    // std::uint_fast32_t tx_blocks_requested;
 
     uint32_t hasher_threads;
     utils::path_t default_path;
-    uint32_t blocks_max_requested;
     std::optional<r::request_id_t> fs_ack_timer;
     hasher::hasher_plugin_t *hasher;
     updates_streamer_ptr_t updates_streamer;
-    std::uint_fast32_t advances_per_iteration;
     bool announced = false;
     bool flush_logs = false;
+    // std::uint_fast32_t block_request_next = 0;
 
-    int64_t request_pool;
-    std::uint_fast32_t instance = 0;
+    peer_context_t &peer_ctx;
     model::file_iterator_ptr_t file_iterator;
     model::block_iterator_ptr_t block_iterator;
     synchronizing_folders_t synchronizing_folders;
     synchronizing_files_t synchronizing_files;
-    model::postponed_files_t postponed_files;
-    io_queue_t block_write_queue;
-    io_queue_t block_read_queue;
-    block_requests_t block_requests;
-    std::uint_fast32_t block_request_next = 0;
+    // io_queue_t block_write_queue;
+    // io_queue_t block_read_queue;
 
     friend stack_context_t;
 };
