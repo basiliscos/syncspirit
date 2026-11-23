@@ -1559,6 +1559,7 @@ void test_download_resuming() {
             CHECK(f->get_size() == 10);
             CHECK(f->iterate_blocks().get_total() == 2);
             CHECK(f->is_locally_available());
+            CHECK(peer_context->request_pool == 1024);
         }
     };
     F(false, 10, false).run();

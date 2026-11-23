@@ -592,8 +592,8 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
         auto resumed_files = resumed_files_t(stack_ctx.get_allocator());
         for (std::size_t i = 0; i < block_requests.size(); ++i) {
             auto req = block_requests[i];
-            if (req) {
-                auto ctx = static_cast<peer_request_context_t *>(req.get());
+            auto ctx = static_cast<peer_request_context_t *>(req.get());
+            if (ctx) {
                 auto folder_id = proto::get_folder(ctx->request);
                 auto folder = cluster.get_folders().by_id(folder_id);
                 bool enqueued = false;
@@ -649,6 +649,7 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                 }
                 if (!enqueued) {
                     --rx_blocks_requested;
+                    request_pool += proto::get_size(ctx->request);
                     req.reset();
                 }
             }

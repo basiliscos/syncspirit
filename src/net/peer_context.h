@@ -129,7 +129,7 @@ struct SYNCSPIRIT_API peer_context_t {
     io_queue_t block_write_queue;
     io_queue_t block_read_queue;
 
-protected:
+  protected:
     struct folder_sync_t;
     enum class local_difference_t { content, trivial_io, meta, unflushed, version };
     using folder_sync_ptr_t = std::unique_ptr<folder_sync_t>;
