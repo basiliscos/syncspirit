@@ -130,7 +130,7 @@ void controller_actor_t::configure(r::plugin::plugin_base_t &plugin) noexcept {
         id += "net.controller/";
         id += peer->device_id().get_short();
         id += "/";
-        id += std::to_string(peer_ctx.instance);
+        id += std::to_string(peer_ctx.get_instance());
         p.set_identity(id, false);
         log = utils::get_logger(identity, flush_logs);
     });
@@ -424,7 +424,7 @@ auto controller_actor_t::operator()(const model::diff::modify::upsert_folder_inf
 
 auto controller_actor_t::operator()(const model::diff::modify::remove_files_t &diff, void *custom) noexcept
     -> outcome::result<void> {
-    if (diff.device_id == peer_ctx.peer_sha256) {
+    if (diff.device_id == peer_ctx.get_peer_sha256()) {
         auto ctx = reinterpret_cast<update_context_t *>(custom);
         peer_ctx.on(diff, *ctx);
     }
@@ -453,7 +453,8 @@ auto controller_actor_t::operator()(const model::diff::modify::mark_reachable_t 
     -> outcome::result<void> {
     auto ctx = reinterpret_cast<update_context_t *>(custom);
     auto [file, folder_info] = peer_ctx.on(diff, *ctx);
-    if (cluster->get_device()->device_id().get_sha256() == peer_ctx.peer_sha256 && updates_streamer) {
+    auto from_self = cluster->get_device()->device_id().get_sha256() == peer_ctx.get_peer_sha256();
+    if (from_self && updates_streamer) {
         updates_streamer->on_update(*file, *folder_info);
     }
     return diff.visit_next(*this, custom);
@@ -461,7 +462,7 @@ auto controller_actor_t::operator()(const model::diff::modify::mark_reachable_t 
 
 auto controller_actor_t::operator()(const model::diff::modify::block_ack_t &diff, void *custom) noexcept
     -> outcome::result<void> {
-    if (diff.device_id == peer_ctx.peer_sha256) {
+    if (diff.device_id == peer_ctx.get_peer_sha256()) {
         auto ctx = reinterpret_cast<update_context_t *>(custom);
         peer_ctx.on(diff, *ctx);
     }

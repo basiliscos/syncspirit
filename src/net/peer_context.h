@@ -60,8 +60,8 @@ struct SYNCSPIRIT_API peer_context_t {
 
     using io_queue_t = std::list<fs::payload::io_command_t>;
     using block_requests_t = std::vector<fs::payload::extendended_context_prt_t>;
-    using tx_size_ptr_t = boost::local_shared_ptr<std::uint_fast32_t>;
     using pair_t = std::pair<model::file_info_t *, model::folder_info_t *>;
+    using tx_size_ptr_t = boost::local_shared_ptr<std::uint_fast32_t>;
 
     struct cmd_down_self_t {};
     struct cmd_noop {};
@@ -79,6 +79,9 @@ struct SYNCSPIRIT_API peer_context_t {
     void attach(spdlog::logger &log) noexcept;
     void detach(stack_context_t &) noexcept;
     void pull_next(stack_context_t &) noexcept;
+    inline void inc_instance() noexcept { ++instance; }
+    inline std::uint_fast32_t get_instance() noexcept { return instance; }
+    inline utils::bytes_view_t get_peer_sha256() const noexcept { return peer_sha256; }
 
     model::block_info_ptr_t release_block(std::string_view folder_id, utils::bytes_view_t hash,
                                           stack_context_t &) noexcept;
@@ -100,10 +103,12 @@ struct SYNCSPIRIT_API peer_context_t {
     void postprocess_io(fs::payload::clone_block_t &, stack_context_t &) noexcept;
     void postprocess_io(fs::payload::update_meta_t &, stack_context_t &) noexcept;
 
+    tx_size_ptr_t outgoing_buffer;
     spdlog::logger *log = nullptr;
     model::cluster_t &cluster;
     model::sequencer_t &sequencer;
     utils::bytes_t peer_sha256;
+
     // constants
     std::uint_fast32_t outgoing_buffer_max;
     std::uint_fast32_t blocks_max_requested;
@@ -112,7 +117,6 @@ struct SYNCSPIRIT_API peer_context_t {
     // session
     std::uint_fast32_t rx_blocks_requested{0};
     std::uint_fast32_t tx_blocks_requested{0};
-    tx_size_ptr_t outgoing_buffer;
 
     // kept
     int64_t request_pool;
@@ -125,7 +129,7 @@ struct SYNCSPIRIT_API peer_context_t {
     io_queue_t block_write_queue;
     io_queue_t block_read_queue;
 
-  private:
+protected:
     struct folder_sync_t;
     enum class local_difference_t { content, trivial_io, meta, unflushed, version };
     using folder_sync_ptr_t = std::unique_ptr<folder_sync_t>;

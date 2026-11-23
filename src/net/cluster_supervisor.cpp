@@ -55,7 +55,7 @@ auto cluster_supervisor_t::operator()(const model::diff::contact::peer_state_t &
                          .first;
             }
             auto &peer_ctx = it->second;
-            ++peer_ctx.instance;
+            peer_ctx.inc_instance();
             create_actor<controller_actor_t>()
                 .cluster(cluster)
                 .sequencer(sequencer)
