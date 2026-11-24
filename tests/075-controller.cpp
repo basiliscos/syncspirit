@@ -137,8 +137,8 @@ struct fixture_t {
 
         auto [hashers, concurrent_blocks] = get_hash_config();
         if (!peer_context) {
-            peer_context.reset(new net::peer_context_t(*cluster, *sup->sequencer, peer_device->device_id().get_sha256(),
-                                                       1024, 1024 * 1024, concurrent_blocks, 10));
+            peer_context.reset(new net::peer_context_t(*cluster, *sup->sequencer, peer_device, 1024, 1024 * 1024,
+                                                       concurrent_blocks, 10));
         }
         peer_context->instance = ++instance;
         target = sup->create_actor<controller_actor_t>()

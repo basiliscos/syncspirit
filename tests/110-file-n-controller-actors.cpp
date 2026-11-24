@@ -111,7 +111,7 @@ struct fixture_t {
                          .finish();
         sup->do_process();
 
-        auto peer_ctx = peer_context_t(*cluster, *sup->sequencer, peer_id.get_sha256(), 1024, 1024 * 1024, 100, 10);
+        auto peer_ctx = peer_context_t(*cluster, *sup->sequencer, peer_device, 1024, 1024 * 1024, 100, 10);
         controller_actor = sup->create_actor<controller_actor_t>()
                                .peer_context(&peer_ctx)
                                .peer(peer_device)

@@ -40,7 +40,7 @@ auto stack_ctx_t::get_allocator() noexcept -> allocator_t & { return allocator; 
 void stack_ctx_t::mark_unreachable(std::string_view name, std::string_view folder_id) noexcept {
     auto folder = peer_ctx.cluster.get_folders().by_id(folder_id);
     if (folder) {
-        auto peer_folder = folder->get_folder_infos().by_device_id(peer_ctx.peer_sha256);
+        auto peer_folder = folder->get_folder_infos().by_device(*peer_ctx.peer);
         if (peer_folder) {
             auto peer_file = peer_folder->get_file_infos().by_name(name);
             if (peer_file && !peer_file->is_unreachable()) {
@@ -203,11 +203,10 @@ void ack_block(stack_ctx_t &stack, block_ack_context_t *io_ctx, bool unlock_bloc
 
 /* ------------------------------------------------ */
 
-peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &sequencer_,
-                               utils::bytes_view_t peer_sha256_, int64_t request_pool_,
-                               std::uint32_t outgoing_buffer_max_, std::uint_fast32_t blocks_max_requested_,
-                               std::uint32_t advances_per_iteration_) noexcept
-    : cluster{cluster_}, sequencer{sequencer_}, peer_sha256{peer_sha256_}, request_pool{request_pool_},
+peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &sequencer_, model::device_ptr_t peer_,
+                               int64_t request_pool_, std::uint32_t outgoing_buffer_max_,
+                               std::uint_fast32_t blocks_max_requested_, std::uint32_t advances_per_iteration_) noexcept
+    : cluster{cluster_}, sequencer{sequencer_}, peer{std::move(peer_)}, request_pool{request_pool_},
       outgoing_buffer_max{outgoing_buffer_max_}, blocks_max_requested{blocks_max_requested_},
       advances_per_iteration{advances_per_iteration_} {
     rx_blocks_requested = 0;
@@ -217,7 +216,6 @@ peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &s
 
 peer_context_t::~peer_context_t() {
     if (file_iterator) {
-        auto peer = cluster.get_devices().by_sha256(peer_sha256);
         if (peer) {
             peer->release_iterator(file_iterator);
             file_iterator.reset();
@@ -308,7 +306,7 @@ OUTER:
                          peer_folder->get_folder()->get_label());
                 continue;
             }
-            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device_id(peer_sha256);
+            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device(*peer);
             auto ld = compare_with_local(*file, local_file, *local_folder);
             if (ld == local_difference_t::content) {
                 auto bi = model::block_iterator_ptr_t();
@@ -406,7 +404,7 @@ void peer_context_t::preprocess_block(model::file_block_t &file_block, const mod
         proto::set_size(req, static_cast<std::int32_t>(block->get_size()));
         proto::set_hash(req, block->get_hash());
 
-        auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+        auto compression = peer->get_compression();
         auto bytes = proto::serialize(req, compression);
         ctx.push(std::move(bytes));
         auto context = fs::payload::extendended_context_prt_t{};
@@ -589,14 +587,13 @@ void peer_context_t::acquire_block(const model::file_block_t &file_block, const 
 
 void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
     if (!file_iterator) {
-        auto peer = cluster.get_devices().by_sha256(peer_sha256);
         file_iterator = peer->create_iterator(cluster);
     } else if (rx_blocks_requested && !resumed) {
         using resumed_files_t = std::pmr::unordered_set<model::file_info_t *>;
         auto previously_requested = rx_blocks_requested;
         resumed = true;
         std::uint_fast32_t rerequested_blocks = 0;
-        auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+        auto compression = peer->get_compression();
         auto resumed_files = resumed_files_t(stack_ctx.get_allocator());
         for (std::size_t i = 0; i < block_requests.size(); ++i) {
             auto req = block_requests[i];
@@ -607,7 +604,7 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                 bool enqueued = false;
                 bool reset = false;
                 if (folder) {
-                    auto peer_folder = folder->get_folder_infos().by_device_id(peer_sha256);
+                    auto peer_folder = folder->get_folder_infos().by_device(*peer);
                     if (peer_folder) {
                         auto file_name = proto::get_name(ctx->request);
                         auto peer_file = peer_folder->get_file_infos().by_name(file_name);
@@ -669,7 +666,7 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
 
 void peer_context_t::on(const model::diff::peer::update_folder_t &diff, stack_context_t &) noexcept {
     auto folder = cluster.get_folders().by_id(diff.folder_id);
-    auto &files_map = folder->get_folder_infos().by_device_id(peer_sha256)->get_file_infos();
+    auto &files_map = folder->get_folder_infos().by_device(*peer)->get_file_infos();
     for (auto &f : diff.files) {
         auto file = files_map.by_name(proto::get_name(f));
         cancel_sync(file.get());
@@ -737,7 +734,7 @@ auto peer_context_t::on(const model::diff::modify::mark_reachable_t &diff, stack
     auto &folder_infos = folder->get_folder_infos();
     auto folder_info = folder_infos.by_device_id(diff.device_id);
     auto file = folder_info->get_file_infos().by_name(file_name).get();
-    if (diff.device_id == peer_sha256) {
+    if (diff.device_id == peer->device_id().get_sha256()) {
         cancel_sync(file);
     }
     return {file, folder_info.get()};
@@ -755,7 +752,7 @@ auto peer_context_t::on(const model::diff::advance::advance_t &diff, stack_conte
             auto name = proto::get_name(diff.proto_source);
             auto file = peer_folder->get_file_infos().by_name(name);
             if (file) {
-                if (diff.peer_id == peer_sha256) {
+                if (diff.peer_id == peer->device_id().get_sha256()) {
                     local_file = local_folder->get_file_infos().by_name(name);
                     if (file->is_file() && file->iterate_blocks().get_total()) {
                         cancel_sync(file.get());
@@ -799,7 +796,7 @@ auto peer_context_t::on(proto::Response &message, stack_context_t &stack_ctx) no
     auto file_block = (const model::file_block_t *)(nullptr);
 
     if (folder && !folder->is_suspended()) {
-        peer_folder = folder->get_folder_infos().by_device_id(peer_sha256);
+        peer_folder = folder->get_folder_infos().by_device(*peer);
     }
     if (peer_folder) {
         auto f = peer_folder->get_file_infos().by_name(file_name);
@@ -878,7 +875,7 @@ void peer_context_t::on(proto::Request &req, stack_context_t &stack_ctx) noexcep
             LOG_WARN(log, "folder '{}' is suspended for requests", folder->get_label());
             code = proto::ErrorCode::GENERIC;
         } else {
-            auto peer_folder = folder_infos.by_device_id(peer_sha256);
+            auto peer_folder = folder_infos.by_device(*peer);
             if (!peer_folder) {
                 code = proto::ErrorCode::NO_SUCH_FILE;
             } else {
@@ -904,7 +901,7 @@ void peer_context_t::on(proto::Request &req, stack_context_t &stack_ctx) noexcep
 
     if (code != proto::ErrorCode::NO_BEP_ERROR) {
         if (stack_ctx.peer_actor_available) {
-            auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+            auto compression = peer->get_compression();
             proto::set_id(res, proto::get_id(req));
             proto::set_code(res, code);
             auto data = proto::serialize(res, compression);
@@ -934,7 +931,7 @@ void peer_context_t::on(const hasher::message::digest_t &res, stack_context_t &s
     auto file_block = (const model::file_block_t *)(nullptr);
 
     if (folder && !folder->is_suspended()) {
-        peer_folder = folder->get_folder_infos().by_device_id(peer_sha256);
+        peer_folder = folder->get_folder_infos().by_device(*peer);
     }
     if (peer_folder) {
         auto f = peer_folder->get_file_infos().by_name(file_name);
@@ -1022,7 +1019,7 @@ void peer_context_t::postprocess_io(fs::payload::block_request_t &res, stack_con
         proto::set_data(reply, std::move(data));
     }
 
-    auto compression = cluster.get_devices().by_sha256(peer_sha256)->get_compression();
+    auto compression = peer->get_compression();
     auto data = proto::serialize(reply, compression);
     ctx.push(std::move(data));
 }

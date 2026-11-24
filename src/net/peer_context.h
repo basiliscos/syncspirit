@@ -72,7 +72,7 @@ struct SYNCSPIRIT_API peer_context_t {
     };
     using response_continuation_t = std::variant<cmd_hash_t, cmd_noop, cmd_down_self_t>;
 
-    peer_context_t(model::cluster_t &cluster, model::sequencer_t &sequencer, utils::bytes_view_t peer_sha256,
+    peer_context_t(model::cluster_t &cluster, model::sequencer_t &sequencer, model::device_ptr_t peer,
                    int64_t request_pool, std::uint32_t outgoing_buffer_max, std::uint_fast32_t blocks_max_requested,
                    std::uint32_t advances_per_iteration) noexcept;
     ~peer_context_t();
@@ -81,7 +81,7 @@ struct SYNCSPIRIT_API peer_context_t {
     void pull_next(stack_context_t &) noexcept;
     inline void inc_instance() noexcept { ++instance; }
     inline std::uint_fast32_t get_instance() noexcept { return instance; }
-    inline utils::bytes_view_t get_peer_sha256() const noexcept { return peer_sha256; }
+    inline utils::bytes_view_t get_peer_sha256() const noexcept { return peer->device_id().get_sha256(); }
 
     model::block_info_ptr_t release_block(std::string_view folder_id, utils::bytes_view_t hash,
                                           stack_context_t &) noexcept;
@@ -107,7 +107,7 @@ struct SYNCSPIRIT_API peer_context_t {
     spdlog::logger *log = nullptr;
     model::cluster_t &cluster;
     model::sequencer_t &sequencer;
-    utils::bytes_t peer_sha256;
+    model::device_ptr_t peer;
 
     // constants
     std::uint_fast32_t outgoing_buffer_max;

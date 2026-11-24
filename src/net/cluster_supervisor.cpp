@@ -49,9 +49,8 @@ auto cluster_supervisor_t::operator()(const model::diff::contact::peer_state_t &
                     bep.blocks_max_requested ? bep.blocks_max_requested : hasher_threads * 2;
                 it = peer_contextes
                          .emplace(std::piecewise_construct, std::forward_as_tuple(utils::bytes_t(sha256)),
-                                  std::forward_as_tuple(*cluster, *sequencer, sha256, bep.rx_buff_size,
-                                                        bep.tx_buff_limit, blocks_max_requested,
-                                                        bep.advances_per_iteration))
+                                  std::forward_as_tuple(*cluster, *sequencer, peer, bep.rx_buff_size, bep.tx_buff_limit,
+                                                        blocks_max_requested, bep.advances_per_iteration))
                          .first;
             }
             auto &peer_ctx = it->second;
