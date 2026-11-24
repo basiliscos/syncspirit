@@ -236,7 +236,6 @@ struct fixture_t {
     }
 
     utils::logger_t log;
-    peer_context_prt_t peer_context;
     bool auto_start;
     bool auto_share;
     int64_t max_sequence;
@@ -253,6 +252,7 @@ struct fixture_t {
     model::folder_info_ptr_t folder_1_peer;
     model::folder_ptr_t folder_2;
     std::uint_fast32_t instance{0};
+    peer_context_prt_t peer_context;
 };
 
 } // namespace
@@ -1544,21 +1544,30 @@ void test_download_resuming() {
                 REQUIRE(!it->is_locked());
             }
 
-            start_target();
-            peer_actor->forward(cc);
-
-            SECTION("reconnect & download 2nd & 3rd blocks") {
-                peer_actor->push_response(data_2, 1);
-                peer_actor->push_response(data_3, 2);
-            }
-
-            SECTION("mark peer block locally available => just flush unfinished") {
-                auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
-                auto f_peer = folder_peer->get_file_infos().by_name(file_name);
-                f_peer->mark_local_available(1);
-                f_peer->mark_local_available(2);
-
+            SECTION("full net reset") {
+                peer_context.reset();
+                start_target();
                 peer_actor->forward(cc);
+                peer_actor->push_response(data_2, 0);
+                peer_actor->push_response(data_3, 1);
+            }
+            SECTION("reconnect") {
+                start_target();
+                peer_actor->forward(cc);
+
+                SECTION("reconnect & download 2nd & 3rd blocks") {
+                    peer_actor->push_response(data_2, 1);
+                    peer_actor->push_response(data_3, 2);
+                }
+
+                SECTION("mark peer block locally available => just flush unfinished") {
+                    auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+                    auto f_peer = folder_peer->get_file_infos().by_name(file_name);
+                    f_peer->mark_local_available(1);
+                    f_peer->mark_local_available(2);
+
+                    peer_actor->forward(cc);
+                }
             }
             sup->do_process();
 

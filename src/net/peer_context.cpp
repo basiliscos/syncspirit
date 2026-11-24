@@ -215,7 +215,15 @@ peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &s
     outgoing_buffer.reset(new std::uint_fast32_t(0));
 }
 
-peer_context_t::~peer_context_t() {}
+peer_context_t::~peer_context_t() {
+    if (file_iterator) {
+        auto peer = cluster.get_devices().by_sha256(peer_sha256);
+        if (peer) {
+            peer->release_iterator(file_iterator);
+            file_iterator.reset();
+        }
+    }
+}
 
 void peer_context_t::attach(spdlog::logger &log_) noexcept {
     log = &log_;
