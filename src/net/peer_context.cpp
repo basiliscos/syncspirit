@@ -613,7 +613,6 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                                 auto action = resolve(*peer_file, local_file, *local_folder);
                                 if (action != model::advance_action_t::ignore) {
                                     auto ld = compare_with_local(*peer_file, local_file, *local_folder);
-                                    // zzz
                                     if (ld == local_difference_t::content) {
                                         auto block_info = peer_file->iterate_blocks(ctx->block_index).next();
                                         if (block_info) {
@@ -633,7 +632,7 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                                                 }
                                             }
                                         }
-                                    } else if (ld == local_difference_t::unflushed) {
+                                    } else if (ld == local_difference_t::unflushed && !has_been_locked) {
                                         LOG_DEBUG(log, "finalizing/resuming unfinished file '{}'", file_name);
                                         io_finish_file(local_file, *peer_file, *peer_folder, action, stack_ctx);
                                         try_lock = true;
@@ -641,6 +640,7 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                                 }
                             }
                             if (try_lock && !has_been_locked) {
+                                resumed_files.insert(peer_file.get());
                                 auto guard = peer_file->guard(*peer_folder);
                                 synchronizing_files[peer_file->get_full_id()] = std::move(guard);
                             }

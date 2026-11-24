@@ -1503,7 +1503,7 @@ void test_download_resuming() {
             proto::set_type(file, proto::FileInfoType::FILE);
             proto::set_sequence(file, 154);
             proto::set_block_size(file, 5);
-            proto::set_size(file, 10);
+            proto::set_size(file, 15);
 
             auto &v = proto::get_version(file);
             auto &counter = proto::add_counters(v);
@@ -1515,6 +1515,9 @@ void test_download_resuming() {
             auto data_2 = as_owned_bytes("67890");
             auto data_2_hash = utils::sha256_digest(data_2).value();
 
+            auto data_3 = as_owned_bytes("abcde");
+            auto data_3_hash = utils::sha256_digest(data_3).value();
+
             auto &b1 = proto::add_blocks(file);
             proto::set_hash(b1, data_1_hash);
             proto::set_size(b1, 5);
@@ -1523,6 +1526,11 @@ void test_download_resuming() {
             proto::set_hash(b2, data_2_hash);
             proto::set_size(b2, 5);
             proto::set_offset(b2, 5);
+
+            auto &b3 = proto::add_blocks(file);
+            proto::set_hash(b3, data_3_hash);
+            proto::set_size(b3, 5);
+            proto::set_offset(b3, 10);
 
             peer_actor->forward(index);
             peer_actor->push_response(data_1, 0);
@@ -1539,12 +1547,16 @@ void test_download_resuming() {
             start_target();
             peer_actor->forward(cc);
 
-            SECTION("reconnect & download 2nd block") { peer_actor->push_response(data_2, 1); }
+            SECTION("reconnect & download 2nd & 3rd blocks") {
+                peer_actor->push_response(data_2, 1);
+                peer_actor->push_response(data_3, 2);
+            }
 
             SECTION("mark peer block locally available => just flush unfinished") {
                 auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
                 auto f_peer = folder_peer->get_file_infos().by_name(file_name);
                 f_peer->mark_local_available(1);
+                f_peer->mark_local_available(2);
 
                 peer_actor->forward(cc);
             }
@@ -1556,8 +1568,8 @@ void test_download_resuming() {
 
             auto f = folder_my->get_file_infos().by_name(file_name);
             REQUIRE(f);
-            CHECK(f->get_size() == 10);
-            CHECK(f->iterate_blocks().get_total() == 2);
+            CHECK(f->get_size() == 15);
+            CHECK(f->iterate_blocks().get_total() == 3);
             CHECK(f->is_locally_available());
             CHECK(peer_context->request_pool == 1024);
         }
