@@ -193,7 +193,7 @@ struct fixture_t : private model::diff::cluster_visitor_t {
     virtual void main() noexcept {}
 
     virtual actor_ptr_t create_actor(uint32_t ping_timeout = 2000) noexcept {
-        outgoing_buff.reset(new std::uint32_t(0));
+        outgoing_buff.reset(new std::uint_fast32_t(0));
         auto url_str = fmt::format("tcp+active://{}", peer_ep);
         auto state = device_state_t::make_offline();
         auto builder = diff_builder_t(*cluster);

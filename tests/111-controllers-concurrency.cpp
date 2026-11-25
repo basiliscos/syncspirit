@@ -82,30 +82,29 @@ struct fixture_t {
 
         sup->do_process();
 
+        auto peer_ctx_1 = peer_context_t(*cluster, *sup->sequencer, peer_devices[0], 1024, 1024 * 1024, 1, 10);
+        auto peer_ctx_2 = peer_context_t(*cluster, *sup->sequencer, peer_devices[1], 1024, 1024 * 1024, 1, 10);
+
         controller_actors[0] = sup->create_actor<controller_actor_t>()
+                                   .peer_context(&peer_ctx_1)
                                    .peer(peer_devices[0])
                                    .peer_addr(peer_actors[0]->get_address())
                                    .fs_address(sup->get_address())
-                                   .request_pool(1024)
-                                   .outgoing_buffer_max(1024'000)
                                    .cluster(cluster)
                                    .sequencer(sup->sequencer)
                                    .timeout(timeout)
                                    .hasher_threads(1)
-                                   .blocks_max_requested(1)
                                    .finish();
 
         controller_actors[1] = sup->create_actor<controller_actor_t>()
+                                   .peer_context(&peer_ctx_2)
                                    .peer(peer_devices[1])
                                    .peer_addr(peer_actors[1]->get_address())
                                    .fs_address(sup->get_address())
-                                   .request_pool(1024)
-                                   .outgoing_buffer_max(1024'000)
                                    .cluster(cluster)
                                    .sequencer(sup->sequencer)
                                    .timeout(timeout)
                                    .hasher_threads(1)
-                                   .blocks_max_requested(1)
                                    .finish();
 
         sup->do_process();

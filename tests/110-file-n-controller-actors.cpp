@@ -111,16 +111,15 @@ struct fixture_t {
                          .finish();
         sup->do_process();
 
+        auto peer_ctx = peer_context_t(*cluster, *sup->sequencer, peer_device, 1024, 1024 * 1024, 100, 10);
         controller_actor = sup->create_actor<controller_actor_t>()
+                               .peer_context(&peer_ctx)
                                .peer(peer_device)
                                .peer_addr(peer_actor->get_address())
-                               .request_pool(1024)
-                               .outgoing_buffer_max(1024'000)
                                .cluster(cluster)
                                .sequencer(sup->sequencer)
                                .timeout(timeout)
                                .hasher_threads(1)
-                               .blocks_max_requested(100)
                                .fs_address(file_actor->get_address())
                                .finish();
 
