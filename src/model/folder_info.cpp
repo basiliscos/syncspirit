@@ -5,10 +5,13 @@
 #include "folder.h"
 #include "cluster.h"
 #include "proto/proto-helpers.h"
+#include "presentation/entity.h"
+#include "presentation/presence.h"
 #include "../db/prefix.h"
 #include "misc/error_code.h"
 #include <spdlog/spdlog.h>
 #include <algorithm>
+#include <uni_algo/case.h>
 
 namespace syncspirit::model {
 
@@ -64,14 +67,14 @@ outcome::result<folder_info_ptr_t> folder_info_t::create(const bu::uuid &uuid, c
 
 folder_info_t::folder_info_t(utils::bytes_view_t key_, const device_ptr_t &device_,
                              const folder_ptr_t &folder_) noexcept
-    : device{device_.get()}, folder{folder_.get()}, metadata_comparator{0, true, true} {
+    : device{device_.get()}, folder{folder_.get()}, metadata_comparator{0, true, true, true} {
     assert(key_.subspan(1, device_id_t::digest_length) == device->get_key().subspan(1));
     assert(key_.subspan(device_id_t::digest_length + 1, uuid_length) == folder->get_key().subspan(1));
     std::copy(key_.begin(), key_.end(), key);
 }
 
 folder_info_t::folder_info_t(const bu::uuid &uuid, const device_ptr_t &device_, const folder_ptr_t &folder_) noexcept
-    : device{device_.get()}, folder{folder_.get()}, metadata_comparator{0, true, true} {
+    : device{device_.get()}, folder{folder_.get()}, metadata_comparator{0, true, true, true} {
     auto device_key = device->get_key().subspan(1);
     auto folder_key = folder->get_key().subspan(1);
     key[0] = prefix;
@@ -131,6 +134,31 @@ void folder_info_t::set_index(std::uint64_t value) noexcept {
         max_sequence = 0;
         file_infos.clear();
     }
+}
+
+bool folder_info_t::is_unique(file_info_t &file) const noexcept {
+    using una::caseless::compare_utf8;
+    using F = presentation::presence_t::features_t;
+    if (!metadata_comparator.case_sensitive) {
+        auto augmentation = file.get_augmentation();
+        auto presence = static_cast<presentation::presence_t *>(augmentation.get());
+        if (!(presence->get_features() & F::deleted)) {
+            auto parent = presence->get_parent();
+            if (parent) {
+                auto entity = parent->get_entity();
+                auto name = file.get_name()->get_filename();
+                for (auto c : parent->get_children()) {
+                    if (c != presence && !(c->get_features() & F::deleted)) {
+                        auto other_name = c->get_entity()->get_path()->get_filename();
+                        if (compare_utf8(name, other_name) == 0) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return true;
 }
 
 bool folder_info_t::is_introduced_by(const model::device_id_t &device) const noexcept {

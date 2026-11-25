@@ -299,14 +299,13 @@ OUTER:
             if (in_sync) {
                 continue;
             }
-            auto augmentation = file->get_augmentation();
-            auto presence = static_cast<presentation::presence_t *>(augmentation.get());
-            if (!presence->is_unique()) {
+            auto folder = peer_folder->get_folder();
+            auto local_folder = folder->get_folder_infos().by_device(*cluster.get_device());
+            if (!local_folder->is_unique(*file)) {
                 LOG_WARN(log, "file '{}' is not unique in folder '{}', skipping", file->get_name()->get_full_name(),
-                         peer_folder->get_folder()->get_label());
+                         folder->get_label());
                 continue;
             }
-            auto local_folder = peer_folder->get_folder()->get_folder_infos().by_device(*peer);
             auto ld = compare_with_local(*file, local_file, *local_folder);
             if (ld == local_difference_t::content) {
                 auto bi = model::block_iterator_ptr_t();
@@ -326,14 +325,14 @@ OUTER:
                 ++advances;
             } else if (ld == local_difference_t::meta) {
                 LOG_DEBUG(log, "file '{}' (folder '{}'), need metadata update", file->get_name()->get_full_name(),
-                          peer_folder->get_folder()->get_label());
+                          folder->get_label());
                 synchronizing_files.emplace(file->get_full_id(), file->guard(*peer_folder));
                 io_update_meta(*file, *peer_folder, action, context);
                 ++advances;
             } else if (ld == local_difference_t::version) {
                 using namespace model::diff;
                 LOG_DEBUG(log, "file '{}' (folder '{}'), need version update", file->get_name()->get_full_name(),
-                          peer_folder->get_folder()->get_label());
+                          folder->get_label());
                 auto &allocator = context.get_allocator();
                 auto diff = advance::advance_t::create(action, *file, *peer_folder, sequencer, allocator);
                 context.push_back(diff.get());

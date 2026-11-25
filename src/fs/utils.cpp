@@ -80,6 +80,7 @@ utils::metadata_comparator_t get_comparator(const utils::poly_path_view_t &path)
     std::int32_t timestamp_precision_s = 0;
     bool permissions_supported = true;
     bool symlinks_supported = true;
+    bool case_sensitive = true;
 #if defined(__linux__) || defined(__unix__)
     struct statfs data{};
     if (::statfs(path.get_full_name().data(), &data) == 0) {
@@ -94,6 +95,7 @@ utils::metadata_comparator_t get_comparator(const utils::poly_path_view_t &path)
             timestamp_precision_s = 1;
             permissions_supported = false;
             symlinks_supported = false;
+            case_sensitive = false;
         }
 #endif
     }
@@ -101,6 +103,7 @@ utils::metadata_comparator_t get_comparator(const utils::poly_path_view_t &path)
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     permissions_supported = false;
     symlinks_supported = false;
+    case_sensitive = false;
     auto wpath = path.get_full_wname(true);
     wchar_t root[MAX_PATH];
     wchar_t fs_name[MAX_PATH + 1];
@@ -115,7 +118,7 @@ utils::metadata_comparator_t get_comparator(const utils::poly_path_view_t &path)
         }
     }
 #endif
-    return {timestamp_precision_s, permissions_supported, symlinks_supported};
+    return {timestamp_precision_s, permissions_supported, symlinks_supported, case_sensitive};
 }
 
 } // namespace syncspirit::fs

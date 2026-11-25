@@ -1666,9 +1666,12 @@ void test_uniqueness() {
     struct F : fixture_t {
         using fixture_t::fixture_t;
         void main(diff_builder_t &) noexcept override {
+            auto case_sensitive = GENERATE(true, false);
+            auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive);
             auto &folder_infos = folder_1->get_folder_infos();
             auto folder_my = folder_infos.by_device(*my_device);
             auto folder_peer = folder_infos.by_device(*peer_device);
+            folder_my->set_metadata_comparator(std::move(comparator));
 
             auto builder = diff_builder_t(*cluster);
             auto folder_1_id = folder_1->get_id();
@@ -1694,11 +1697,8 @@ void test_uniqueness() {
                 .finish()
                 .apply(*sup, target.get());
 
-#if defined(SYNCSPIRIT_WIN) || defined(SYNCSPIRIT_MAC)
-            REQUIRE(folder_my->get_file_infos().size() == 0);
-#else
-            REQUIRE(folder_my->get_file_infos().size() == 2);
-#endif
+            auto expected = std::size_t(case_sensitive ? 2 : 0);
+            CHECK(folder_my->get_file_infos().size() == expected);
         }
     };
     F(true, 10, true).run();
