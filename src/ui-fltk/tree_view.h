@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2024-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #pragma once
 
@@ -10,8 +10,9 @@ namespace syncspirit::fltk {
 
 struct tree_view_t : Fl_Tree {
     using parent_t = Fl_Tree;
-    tree_view_t(app_supervisor_t &supervisor, int x, int y, int w, int h);
+    tree_view_t(app_supervisor_t &supervisor, int x, int y, int w, int h) noexcept;
 
+    int handle(int event) override;
     app_supervisor_t &supervisor;
     Fl_Tree_Item *current;
 };
