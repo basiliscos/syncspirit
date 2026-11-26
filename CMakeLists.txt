@@ -126,7 +126,6 @@ add_library(syncspirit_core
     src/fs/platform/windows/watcher.cpp
     src/fs/file.cpp
     src/fs/file_actor.cpp
-    src/fs/file_cache.cpp
     src/fs/fs_context.cpp
     src/fs/fs_proxy.cpp
     src/fs/fs_supervisor.cpp
@@ -249,6 +248,7 @@ add_library(syncspirit_core
     src/net/local_keeper.cpp
     src/net/net_supervisor.cpp
     src/net/peer_actor.cpp
+    src/net/peer_context.cpp
     src/net/peer_supervisor.cpp
     src/net/relay_actor.cpp
     src/net/resolver_actor.cpp

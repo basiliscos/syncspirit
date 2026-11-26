@@ -189,10 +189,10 @@ void file_actor_t::on_controller_up(net::message::controller_up_t &message) noex
 
 void file_actor_t::on_controller_predown(net::message::controller_predown_t &message) noexcept {
     auto &p = message.payload;
-    LOG_DEBUG(log, "on_controller_predown, {}, started: {}", (const void *)p.controller.get(), p.started);
-    if (p.started) {
-        auto cache_key = p.controller.get();
-        if (auto it = context_cache.find(cache_key); it != context_cache.end()) {
+    LOG_DEBUG(log, "on_controller_predown, cache_key: {}", p.cache_key);
+    if (p.cache_key) {
+        if (auto it = context_cache.find(p.cache_key); it != context_cache.end()) {
+            LOG_DEBUG(log, "{} cache entries are cleaned", it->second.size());
             context_cache.erase(it);
         }
         resources->release(resource::service);
@@ -216,25 +216,37 @@ void file_actor_t::on_service_unlock(model::message::service_unlock_t &message) 
 void file_actor_t::process(payload::block_request_t &cmd, process_context_t &context) noexcept {
     LOG_TRACE(log, "processing block request");
     auto path = cmd.path.get_view(context.allocator);
-    auto file_opt = open_file_ro(path, context.cache_key);
+    auto &file_cache = context_cache[context.cache_key];
+    auto it = file_cache.find(path);
+    auto file = (file_t *){nullptr};
+    auto file_holder = file_ptr_t{};
     auto ec = std::error_code{};
+
+    if (it != file_cache.end()) {
+        LOG_TRACE(log, "open_file (r/o, by path, cache hit), path = {}", path);
+        file = it->second.get();
+    } else {
+        auto file_opt = open_file_ro(path);
+        if (file_opt) {
+            file_holder = std::move(file_opt.assume_value());
+            file = file_holder.get();
+        } else {
+            ec = file_opt.assume_error();
+            LOG_ERROR(log, "error opening file {}: {}", path, ec);
+            cmd.result = ec;
+            return;
+        }
+    }
+
     auto data = utils::bytes_t{};
-    if (!file_opt) {
-        ec = file_opt.assume_error();
-        LOG_ERROR(log, "error opening file {}: {}", path, ec);
+    auto block_opt = file->read(cmd.offset, cmd.block_size);
+    if (!block_opt) {
+        ec = block_opt.assume_error();
+        LOG_WARN(log, "error requesting block; offset: {}, size: {}, ec: {} ", cmd.offset, cmd.block_size, ec);
         cmd.result = ec;
         return;
     } else {
-        auto &file = file_opt.assume_value();
-        auto block_opt = file->read(cmd.offset, cmd.block_size);
-        if (!block_opt) {
-            ec = block_opt.assume_error();
-            LOG_WARN(log, "error requesting block; offset = {}, size = {} :: {} ", cmd.offset, cmd.block_size, ec);
-            cmd.result = ec;
-            return;
-        } else {
-            data = std::move(block_opt.assume_value());
-        }
+        data = std::move(block_opt.assume_value());
     }
     cmd.result = std::move(data);
 }
@@ -355,10 +367,10 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
             return;
         }
         auto ptr = file_ptr_t(new file_t(std::move(option.assume_value())));
-        it = file_cache.emplace(cmd.path.clone(), ptr).first;
+        it = file_cache.emplace(cmd.path.clone(), std::move(ptr)).first;
     }
 
-    auto backend = it->second;
+    auto &backend = it->second;
     if (!cmd.conflict_path.empty()) {
         auto new_name = cmd.conflict_path.get_view(context.allocator);
         LOG_DEBUG(log, "renaming {} -> {}", path, new_name);
@@ -370,7 +382,6 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
         }
     }
 
-    file_cache.erase(it);
     auto ok = backend->finalize(&context, cmd.modification_s, path);
     if (!ok) {
         auto &ec = ok.assume_error();
@@ -387,6 +398,7 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
             return;
         }
     }
+    file_cache.erase(it);
 
     cmd.result = outcome::success();
     LOG_INFO(log, "file {} ({} bytes) is now locally available", path, cmd.file_size);
@@ -417,13 +429,18 @@ void file_actor_t::process(payload::clone_block_t &cmd, process_context_t &conte
     }
     auto target_backend = std::move(target_opt.assume_value());
     auto &file_cache = context_cache[context.cache_key];
-    auto source_backend_opt = [&]() -> outcome::result<file_ptr_t> {
+    auto source_holder = file_ptr_t();
+    auto source_backend_opt = [&]() -> outcome::result<file_t *> {
         auto it = file_cache.find(cmd.source);
         if (it != file_cache.end()) {
-            return it->second;
-        } else {
-            return open_file_ro(source_path, {});
+            return it->second.get();
         }
+        auto opt = open_file_ro(source_path);
+        if (opt) {
+            source_holder = std::move(opt.assume_value());
+            return source_holder.get();
+        }
+        return opt.assume_error();
     }();
     if (!source_backend_opt) {
         auto ec = source_backend_opt.assume_error();
@@ -458,11 +475,11 @@ void file_actor_t::process(payload::update_meta_t &cmd, process_context_t &conte
 }
 
 auto file_actor_t::open_file_rw(const utils::poly_path_view_t &path, std::uint64_t file_size,
-                                process_context_t &context) noexcept -> outcome::result<file_ptr_t> {
+                                process_context_t &context) noexcept -> outcome::result<file_t *> {
     auto &file_cache = context_cache[context.cache_key];
     auto it = file_cache.find(path);
     if (it != file_cache.end()) {
-        return it->second;
+        return it->second.get();
     }
 
     auto parent = path.get_parent();
@@ -481,22 +498,12 @@ auto file_actor_t::open_file_rw(const utils::poly_path_view_t &path, std::uint64
         return option.assume_error();
     }
     auto ptr = file_ptr_t(new file_t(std::move(option.assume_value())));
-    file_cache.emplace(path.detach(), ptr);
-    LOG_TRACE(log, "open_file (rw), path = {}, size = {}, cache sz: {}", path, file_size, file_cache.size());
-    return ptr;
+    it = file_cache.emplace(path.detach(), std::move(ptr)).first;
+    LOG_TRACE(log, "open_file/rw, path: {}, sz: {}, cache sz: {}", path, file_size, file_cache.size());
+    return it->second.get();
 }
 
-auto file_actor_t::open_file_ro(const utils::poly_path_view_t &path, const void *context) noexcept
-    -> outcome::result<file_ptr_t> {
-    if (context) {
-        auto &file_cache = context_cache[context];
-        auto it = file_cache.find(path);
-        if (it != file_cache.end()) {
-            LOG_TRACE(log, "open_file (r/o, by path, cache hit), path = {}", path);
-            return it->second;
-        }
-    }
-
+auto file_actor_t::open_file_ro(const utils::poly_path_view_t &path) noexcept -> outcome::result<file_ptr_t> {
     auto opt = file_t::open_read(path);
     if (!opt) {
         return opt.assume_error();

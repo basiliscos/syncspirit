@@ -65,7 +65,7 @@ void watcher_t::on_watch(message::watch_folder_t &message) noexcept {
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     auto &p = message.payload;
     auto path_view = p.path.get_view(allocator);
-    auto path_wstr = path_view.get_full_wname();
+    auto path_wstr = path_view.get_full_wname(true);
     LOG_TRACE(log, "on watch on '{}' (buffer size: {} bytes)", path_view, fs_config.win32_watcher_buff);
 
     auto dir_handle =
