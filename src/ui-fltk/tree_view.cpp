@@ -63,11 +63,7 @@ int tree_view_t::handle(int event) {
         if ((key == FL_Up) || (key == FL_Down)) {
             auto node = get_item_focus();
             if (node) {
-                auto prev_node = first_selected_item();
-                if (prev_node) {
-                    deselect(prev_node);
-                }
-                select(node);
+                select_only(node);
             }
         }
     }
