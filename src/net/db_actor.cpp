@@ -164,7 +164,7 @@ void db_actor_t::open() noexcept {
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     auto dir_view = db_dir.get_view(allocator);
-    r = mdbx_env_openW(env, dir_view.get_full_wname().data(), flags, 0664);
+    r = mdbx_env_openW(env, dir_view.get_full_wname(true).data(), flags, 0664);
 #else
     r = mdbx_env_open(env, db_dir.get_full_name().data(), flags, 0664);
 #endif

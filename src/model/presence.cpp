@@ -6,10 +6,7 @@
 #include "folder_info.h"
 #include <spdlog/spdlog.h>
 #include <algorithm>
-
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32) || defined(__APPLE__)
 #include <uni_algo/case.h>
-#endif
 
 #define NORMALIZE_IF_NEEDED()                                                                                          \
     if (!(features & F::normalized)) {                                                                                 \
@@ -159,7 +156,6 @@ auto presence_t::get_folder_info() noexcept -> folder_info_t * {
 }
 
 bool presence_t::is_unique() const noexcept {
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32) || defined(__APPLE__)
     using una::caseless::compare_utf8;
     if (!(features & F::deleted)) {
         if (parent && parent->entity) {
@@ -174,7 +170,6 @@ bool presence_t::is_unique() const noexcept {
             }
         }
     }
-#endif
     return true;
 }
 

@@ -115,6 +115,7 @@ struct fixture_t {
     using target_ptr_t = r::intrusive_ptr_t<net::controller_actor_t>;
     using io_commands_t = fs::message::io_commands_t;
     using io_commands_t_ptr_t = r::intrusive_ptr_t<io_commands_t>;
+    using peer_context_prt_t = std::unique_ptr<net::peer_context_t>;
 
     fixture_t(bool auto_start_, int64_t max_sequence_, bool auto_share_ = true) noexcept
         : auto_start{auto_start_}, auto_share{auto_share_}, max_sequence{max_sequence_} {
@@ -134,16 +135,19 @@ struct fixture_t {
         sup->do_process();
 
         auto [hashers, concurrent_blocks] = get_hash_config();
+        if (!peer_context) {
+            peer_context.reset(new net::peer_context_t(*cluster, *sup->sequencer, peer_device, 1024, 1024 * 1024,
+                                                       concurrent_blocks, 10));
+        }
+        peer_context->instance = ++instance;
         target = sup->create_actor<controller_actor_t>()
+                     .peer_context(peer_context.get())
                      .peer(peer_device)
                      .peer_addr(peer_actor->get_address())
                      .fs_address(sup->get_address())
-                     .request_pool(1024)
-                     .outgoing_buffer_max(1024'000)
                      .cluster(cluster)
                      .sequencer(sup->sequencer)
                      .timeout(timeout)
-                     .blocks_max_requested(concurrent_blocks)
                      .hasher_threads(hashers)
                      .finish();
 
@@ -246,6 +250,8 @@ struct fixture_t {
     model::folder_ptr_t folder_1;
     model::folder_info_ptr_t folder_1_peer;
     model::folder_ptr_t folder_2;
+    std::uint_fast32_t instance{0};
+    peer_context_prt_t peer_context;
 };
 
 } // namespace
@@ -593,7 +599,7 @@ void test_downloading() {
                     CHECK(sup->io_copies == 1);
                     CHECK(sup->io_removes == 1);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    f = static_cast<model::file_info_t*>(*folder_my->get_children().begin());
+                    f = static_cast<model::file_info_t *>(*folder_my->get_children().begin());
                     CHECK(f->is_locally_available());
                     CHECK(f->get_sequence() == 2ul);
                     CHECK(f->is_deleted());
@@ -1502,7 +1508,7 @@ void test_download_resuming() {
             proto::set_type(file, proto::FileInfoType::FILE);
             proto::set_sequence(file, 154);
             proto::set_block_size(file, 5);
-            proto::set_size(file, 10);
+            proto::set_size(file, 15);
 
             auto &v = proto::get_version(file);
             auto &counter = proto::add_counters(v);
@@ -1514,6 +1520,9 @@ void test_download_resuming() {
             auto data_2 = as_owned_bytes("67890");
             auto data_2_hash = utils::sha256_digest(data_2).value();
 
+            auto data_3 = as_owned_bytes("abcde");
+            auto data_3_hash = utils::sha256_digest(data_3).value();
+
             auto &b1 = proto::add_blocks(file);
             proto::set_hash(b1, data_1_hash);
             proto::set_size(b1, 5);
@@ -1522,6 +1531,11 @@ void test_download_resuming() {
             proto::set_hash(b2, data_2_hash);
             proto::set_size(b2, 5);
             proto::set_offset(b2, 5);
+
+            auto &b3 = proto::add_blocks(file);
+            proto::set_hash(b3, data_3_hash);
+            proto::set_size(b3, 5);
+            proto::set_offset(b3, 10);
 
             peer_actor->forward(index);
             peer_actor->push_response(data_1, 0);
@@ -1535,18 +1549,30 @@ void test_download_resuming() {
                 REQUIRE(!it->is_locked());
             }
 
-            start_target();
-            peer_actor->forward(cc);
-
-            SECTION("reconnect & download 2nd block") { peer_actor->push_response(data_2, 0); }
-
-            SECTION("mark peer block locally available => just flush unfinished") {
-                auto folder_peer = folder_1->get_folder_info(*peer_device);
-                auto f_peer = folder_peer->get_by_path(path);
-                REQUIRE(f_peer);
-                f_peer->mark_local_available(1);
-
+            SECTION("full net reset") {
+                peer_context.reset();
+                start_target();
                 peer_actor->forward(cc);
+                peer_actor->push_response(data_2, 0);
+                peer_actor->push_response(data_3, 1);
+            }
+            SECTION("reconnect") {
+                start_target();
+                peer_actor->forward(cc);
+
+                SECTION("reconnect & download 2nd & 3rd blocks") {
+                    peer_actor->push_response(data_2, 1);
+                    peer_actor->push_response(data_3, 2);
+                }
+
+                SECTION("mark peer block locally available => just flush unfinished") {
+                    auto folder_peer = folder_1->get_folder_info(*peer_device);
+                    auto f_peer = folder_peer->get_by_path(path);
+                    f_peer->mark_local_available(1);
+                    f_peer->mark_local_available(2);
+
+                    peer_actor->forward(cc);
+                }
             }
             sup->do_process();
 
@@ -1556,9 +1582,10 @@ void test_download_resuming() {
 
             auto f = folder_my->get_by_path(path);
             REQUIRE(f);
-            CHECK(f->get_size() == 10);
-            CHECK(f->iterate_blocks().get_total() == 2);
+            CHECK(f->get_size() == 15);
+            CHECK(f->iterate_blocks().get_total() == 3);
             CHECK(f->is_locally_available());
+            CHECK(peer_context->request_pool == 1024);
         }
     };
     F(false, 10, false).run();
@@ -1622,7 +1649,7 @@ void test_download_duplicates() {
             peer_actor->forward(index);
             sup->do_process();
 
-            auto local_folder = static_cast<model::folder_info_t*>(folder_1->get_presence(my_device.get()));
+            auto local_folder = static_cast<model::folder_info_t *>(folder_1->get_presence(my_device.get()));
             CHECK(local_folder->get_max_sequence() == COPIES);
             CHECK(!local_folder->get_folder()->is_synchronizing());
 
@@ -1646,6 +1673,9 @@ void test_uniqueness() {
         void main(diff_builder_t &) noexcept override {
             auto folder_my = folder_1->get_folder_info(*my_device);
             auto folder_peer = folder_1->get_folder_info(*peer_device);
+            auto case_sensitive = GENERATE(true, false);
+            auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive);
+            folder_my->set_metadata_comparator(std::move(comparator));
 
             auto builder = diff_builder_t(*cluster);
             auto folder_1_id = folder_1->get_id();
@@ -1671,11 +1701,8 @@ void test_uniqueness() {
                 .finish()
                 .apply(*sup, target.get());
 
-#if defined(SYNCSPIRIT_WIN) || defined(SYNCSPIRIT_MAC)
-            REQUIRE(folder_my->get_children().size() == 0);
-#else
-            REQUIRE(folder_my->get_children().size() == 2);
-#endif
+            auto expected = std::size_t(case_sensitive ? 2 : 0);
+            CHECK(folder_my->get_children().size() == expected);
         }
     };
     F(true, 10, true).run();

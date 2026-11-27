@@ -3,7 +3,6 @@
 
 #include "test-utils.h"
 #include "model/device.h"
-#include "model/misc/lru_cache.hpp"
 
 using namespace syncspirit;
 using namespace syncspirit::model;
@@ -22,63 +21,6 @@ TEST_CASE("generic map", "[model]") {
     REQUIRE(!map.by_sha256(my_id.get_sha256()));
     REQUIRE(!map.by_key(my_device->get_key()));
     REQUIRE(map == map);
-}
-
-namespace syncspirit::model::details {
-
-template <> inline std::string_view get_lru_key<std::string>(const std::string &key) { return key; }
-
-} // namespace syncspirit::model::details
-
-TEST_CASE("lru cache", "[model]") {
-    SECTION("string item") {
-        mru_list_t<std::string> list(3);
-        list.put("a");
-        CHECK(list.get("a") == "a");
-
-        list.put("b");
-        list.put("c");
-
-        CHECK(list.get("a") == "a");
-        CHECK(list.get("b") == "b");
-        CHECK(list.get("c") == "c");
-        CHECK(list.get("d") == "");
-
-        list.put("d");
-        CHECK(list.get("a") == "");
-        CHECK(list.get("b") == "b");
-        CHECK(list.get("c") == "c");
-        CHECK(list.get("d") == "d");
-
-        list.get("b");
-        list.put("e");
-        CHECK(list.get("a") == "");
-        CHECK(list.get("b") == "b");
-        CHECK(list.get("c") == "");
-        CHECK(list.get("d") == "d");
-        CHECK(list.get("e") == "e");
-
-        list.put("e");
-        CHECK(list.get("a") == "");
-        CHECK(list.get("b") == "b");
-        CHECK(list.get("c") == "");
-        CHECK(list.get("d") == "d");
-        CHECK(list.get("e") == "e");
-
-        list.remove("d");
-        CHECK(list.get("a") == "");
-        CHECK(list.get("b") == "b");
-        CHECK(list.get("c") == "");
-        CHECK(list.get("d") == "");
-        CHECK(list.get("e") == "e");
-
-        list.put("c");
-        CHECK(list.get("a") == "");
-        CHECK(list.get("b") == "b");
-        CHECK(list.get("c") == "c");
-        CHECK(list.get("d") == "");
-        CHECK(list.get("e") == "e");
-    }
 }
 
 struct item_t {

@@ -91,6 +91,7 @@ struct SYNCSPIRIT_API folder_info_t final : presence_t {
     inline void set_metadata_comparator(utils::metadata_comparator_t &&value) noexcept {
         metadata_comparator = std::move(value);
     }
+    bool is_unique(file_info_t &) const noexcept;
 
   private:
     struct path_eq_t {

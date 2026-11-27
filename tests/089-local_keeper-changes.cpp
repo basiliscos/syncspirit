@@ -100,7 +100,7 @@ struct fixture_t {
     using unwatch_folder_msg_t = r::intrusive_ptr_t<fs::message::unwatch_folder_t>;
     using create_dir_msg_t = r::intrusive_ptr_t<fs::message::create_dir_t>;
 
-    fixture_t() noexcept : metadata_comparator(0, permissions_supported, true) {
+    fixture_t() noexcept : metadata_comparator(0, permissions_supported, true, true) {
         log = utils::get_logger("fixture", true);
     }
 

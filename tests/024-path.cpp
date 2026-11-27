@@ -405,16 +405,16 @@ TEST_CASE("path view (4)", "[model]") {
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     SECTION("ascii -> utf8") {
         auto view = make_native_view("abc", allocator);
-        CHECK(view.get_full_wname() == L"abc");
+        CHECK(view.get_full_wname(true) == L"abc");
         CHECK(view.get_full_name() == "abc");
     }
     SECTION("wchar -> utf8 (1)") {
         auto view = make_native_view(L"ёпрст", allocator);
-        CHECK(view.get_full_wname() == L"ёпрст");
+        CHECK(view.get_full_wname(false) == L"ёпрст");
     }
     SECTION("wchar -> utf8 (2)") {
         auto view = make_native_view(L"э/ю/Ё", allocator);
-        CHECK(view.get_full_wname() == L"э/ю/Ё");
+        CHECK(view.get_full_wname(false) == L"э/ю/Ё");
     }
     SECTION("wchar -> utf8 (3)") {
         auto view = make_native_view(L"э\\ю\\Ё", allocator);

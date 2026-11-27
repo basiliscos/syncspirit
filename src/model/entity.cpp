@@ -15,7 +15,7 @@ using namespace syncspirit::model;
 
 using F = presence_t::features_t;
 
-static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true);
+static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true, true);
 
 entity_t::entity_t(utils::path_ptr_t path_, entity_t *parent_) noexcept
     : parent{parent_}, path(std::move(path_)), best{nullptr}, entities_monitor{nullptr} {}

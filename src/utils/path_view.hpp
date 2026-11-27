@@ -136,7 +136,7 @@ template <typename Allocator> struct path_view_t final : path_base_t {
         return *this;
     }
 
-    wstring_t get_full_wname(bool native_separator = false) const noexcept {
+    wstring_t get_full_wname(bool native_separator) const noexcept {
         using namespace boost::nowide;
         using namespace boost::nowide::utf;
 

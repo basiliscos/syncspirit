@@ -3,6 +3,7 @@
 
 #include "test-utils.h"
 #include "fs/file_actor.h"
+#include "fs/platform/context_base.h"
 #include "hasher/hasher_actor.h"
 #include "net/controller_actor.h"
 #include "diff-builder.h"
@@ -12,6 +13,7 @@
 #include "access.h"
 #include "model/cluster.h"
 #include "access.h"
+#include <catch2/generators/catch_generators.hpp>
 
 using namespace syncspirit;
 using namespace syncspirit::db;
@@ -35,6 +37,12 @@ template <> inline auto &syncspirit::fs::file_actor_t::access<tmp_to::context_ca
 } // namespace syncspirit::fs
 
 namespace {
+
+struct text_fs_context final : fs::platform::context_base_t {
+    using parent_t = fs::platform::context_base_t;
+    text_fs_context() : parent_t(r::pt::milliseconds{1}) {};
+    void poll_events() noexcept override {};
+};
 
 struct fixture_t {
     using controller_ptr_t = r::intrusive_ptr_t<net::controller_actor_t>;
@@ -64,7 +72,7 @@ struct fixture_t {
         cluster->get_devices().put(my_device);
         cluster->get_devices().put(peer_device);
 
-        r::system_context_t ctx;
+        auto ctx = text_fs_context();
         sup = ctx.create_supervisor<supervisor_t>()
                   .auto_finish(false)
                   .auto_ack_io(false)
@@ -103,16 +111,16 @@ struct fixture_t {
                          .finish();
         sup->do_process();
 
+        auto peer_ctx = peer_context_t(*cluster, *sup->sequencer, peer_device, 1024, 1024 * 1024, 100, 10);
         controller_actor = sup->create_actor<controller_actor_t>()
+                               .peer_context(&peer_ctx)
                                .peer(peer_device)
                                .peer_addr(peer_actor->get_address())
-                               .request_pool(1024)
-                               .outgoing_buffer_max(1024'000)
                                .cluster(cluster)
                                .sequencer(sup->sequencer)
                                .timeout(timeout)
                                .hasher_threads(1)
-                               .blocks_max_requested(100)
+                               .fs_address(file_actor->get_address())
                                .finish();
 
         sequencer = sup->sequencer;
@@ -170,10 +178,10 @@ void test_shutdown_initiated_by_controller() {
             auto file_path = root_path / L"файл.bin";
             write_file(file_path, "12345");
             auto &cache = file_actor->access<tmp_to::context_cache>();
-            auto &file_cache = cache[controller_actor->get_address().get()];
+            auto &file_cache = cache[controller_actor.get()];
             auto file_raw = fs::file_t::open_read(file_path).value();
             auto file = fs::file_ptr_t(new fs::file_t(std::move(file_raw)));
-            file_cache.insert_or_assign(file_path.detach(), file);
+            file_cache.insert_or_assign(file_path.detach(), std::move(file));
             REQUIRE(cache.size() == 1);
 
             controller_actor->do_shutdown();
@@ -202,15 +210,24 @@ void test_shutdown_initiated_by_file_actor() {
 }
 
 void test_fs_actor_error() {
+    static const char *short_name = "file.bin";
+    static const char *long_name = "Project_Report_Sales_Analysis_Financial_Quarterly"
+                                   "_Results_2024_Q3_Version_2_0_Final_Approved_By_Finance"
+                                   "_Director_Internal_Use_Only_Confidential_Data_Summary_Metrics"
+                                   "_Trends_Forecasts_Key_Performance_Indicators_Revenue"
+                                   "_Growth_Market_Sha.bin";
+
     struct F : fixture_t {
         void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
-            auto file_name = std::string_view("some-file");
+            auto name_raw = GENERATE(short_name, long_name);
+            auto file_name = std::string_view(name_raw);
             auto pr_file = proto::FileInfo();
             proto::set_name(pr_file, file_name);
             proto::set_type(pr_file, proto::FileInfoType::FILE);
             proto::set_sequence(pr_file, 5);
             proto::set_size(pr_file, 5);
             proto::set_block_size(pr_file, 5);
+            proto::set_permissions(pr_file, 0666);
 
             auto &v = proto::get_version(pr_file);
             auto &counter = proto::add_counters(v);
@@ -232,9 +249,12 @@ void test_fs_actor_error() {
                 .share_folder(sha256, folder_id)
                 .apply(*sup)
                 .configure_cluster(sha256)
-                .add(sha256, folder_id, 0x123, 999)
+                .add(sha256, folder_id, 0x123, 5)
                 .finish()
                 .apply(*sup, controller_actor.get());
+
+            auto folder = cluster->get_folders().by_id(folder_id);
+            auto peer_folder = folder->get_folder_info(*peer_device);
 
             SECTION("fs error -> controller down") {
                 peer_actor->push_response(data_1, 0);
@@ -244,6 +264,18 @@ void test_fs_actor_error() {
                     .add(pr_file, peer_device)
                     .finish()
                     .apply(*sup, controller_actor.get());
+            }
+            SECTION("regular downloading") {
+                peer_actor->push_response(data_1, 0);
+                builder.make_index(sha256, folder_id)
+                    .add(pr_file, peer_device)
+                    .finish()
+                    .apply(*sup, controller_actor.get());
+
+                sup->do_process();
+                auto file_path = folder_path / file_name;
+                CHECK(test::exists(file_path));
+                CHECK(as_owned_bytes(test::read_file(file_path)) == data_1);
             }
             SECTION("fs error -> controller down") {
                 builder.make_index(sha256, folder_id)

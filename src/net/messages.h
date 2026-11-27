@@ -113,7 +113,7 @@ struct load_cluster_fail_t {
 };
 
 struct controller_up_t {
-    using tx_size_t = std::uint32_t;
+    using tx_size_t = std::uint_fast32_t;
     using tx_size_ptr_t = boost::local_shared_ptr<tx_size_t>;
 
     r::address_ptr_t controller;
@@ -133,7 +133,7 @@ struct controller_predown_t {
     r::address_ptr_t controller;
     r::address_ptr_t peer;
     r::extended_error_ptr_t ee;
-    bool started;
+    const void *cache_key;
 };
 
 struct peer_down_t {
