@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.19)
-project (syncspirit VERSION 0.4.8)
+project (syncspirit VERSION 0.5.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -378,7 +378,6 @@ if (SYNCSPIRIT_BUILD_TESTS)
 endif()
 
 add_subdirectory("src/ui-daemon")
-
-# if (SYNCSPIRIT_FRONTEND_FLTK)
-#     add_subdirectory("src/ui-fltk")
-# endif()
+if (SYNCSPIRIT_FRONTEND_FLTK)
+    add_subdirectory("src/ui-fltk")
+endif()

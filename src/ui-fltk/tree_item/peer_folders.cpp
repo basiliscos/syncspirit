@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2024-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "peer_folders.h"
 #include "presence_item/folder.h"
-#include "presentation/folder_entity.h"
-#include "presentation/folder_presence.h"
 
 using namespace syncspirit;
 using namespace syncspirit::model::diff;
@@ -21,10 +19,7 @@ peer_folders_t::peer_folders_t(model::device_t &peer_, app_supervisor_t &supervi
         if (auto fi = f.is_shared_with(peer); fi) {
             auto &augmentation = f.get_augmentation();
             if (augmentation) {
-                auto folder_entity = static_cast<presentation::folder_entity_t *>(augmentation.get());
-                auto presence = folder_entity->get_presence(&peer);
-                auto folder_presence = static_cast<presentation::folder_presence_t *>(presence);
-                auto folder = new folder_t(*folder_presence, supervisor, tree);
+                auto folder = new folder_t(f, peer, supervisor, tree);
                 insert_by_label(folder);
             }
         }
@@ -38,11 +33,11 @@ void peer_folders_t::update_label() {
     this->label(l.data());
 }
 
-void peer_folders_t::add_folder(presentation::folder_presence_t &presence) {
+void peer_folders_t::add_folder(model::folder_info_t &f) noexcept {
     return within_tree([&]() {
-        auto folder = new folder_t(presence, supervisor, tree());
+        auto folder = new folder_t(*f.get_folder(), peer, supervisor, tree());
+        folder->update_label();
         insert_by_label(folder);
-        update_label();
         return;
     });
 }

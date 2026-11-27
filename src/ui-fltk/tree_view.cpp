@@ -42,11 +42,17 @@ static void tree_view_callback(Fl_Widget *w, void *) {
 tree_view_t::tree_view_t(app_supervisor_t &supervisor_, int x, int y, int w, int h) noexcept
     : parent_t(x, y, w, h), supervisor{supervisor_}, current{nullptr} {
     resizable(this);
+    ;
     showroot(false);
     auto folders_node = new tree_item::folders_t(supervisor, this);
     auto devices_node = new tree_item::devices_t(supervisor, this);
     auto pending_devices_node = new tree_item::pending_devices_t(supervisor, this);
     auto ignored_devices_node = new tree_item::ignored_devices_t(supervisor, this);
+
+    using tree_items_t = std::initializer_list<tree_item_t *>;
+    for (auto node : tree_items_t{folders_node, devices_node, pending_devices_node, ignored_devices_node}) {
+        node->update_label();
+    }
 
     add(folders_node->label(), folders_node);
     add(devices_node->label(), devices_node);

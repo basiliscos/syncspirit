@@ -14,7 +14,6 @@
 #include "model/diff/local/scan_request.h"
 #include "file_matching_widget.h"
 #include "presence_item.h"
-#include "presentation/folder_presence.h"
 #include "proto/proto-helpers-db.h"
 #include "proto/proto-helpers-db.h"
 #include "static_table.h"
@@ -34,7 +33,6 @@
 
 using namespace syncspirit;
 using namespace model::diff;
-using namespace syncspirit::presentation;
 using namespace syncspirit::fltk;
 using namespace syncspirit::fltk::content;
 
@@ -97,9 +95,9 @@ struct base_table_t : syncspirit::fltk::static_table_t {
     inline bool is_remote() const noexcept { return container.is_remote(); }
     inline bool is_candidate() const noexcept { return container.is_candidate(); }
 
-    folder_presence_t &get_presence() const {
+    model::folder_info_t &get_presence() const {
         auto &tree_item = static_cast<presence_item_t &>(container.container);
-        return static_cast<folder_presence_t &>(tree_item.get_presence());
+        return static_cast<model::folder_info_t &>(*tree_item.get_presence());
     }
 
     const model::folder_t &get_folder() const noexcept { return *container.folder; }
@@ -579,7 +577,7 @@ struct base_table_t : syncspirit::fltk::static_table_t {
         if ((is_local() || is_remote()) && entries_cell) {
             auto &p = get_presence();
             auto &stats = p.get_stats();
-            auto max_sequence = p.get_folder_info().get_max_sequence();
+            auto max_sequence = p.get_max_sequence();
             entries_cell->update(fmt::format("{}", stats.entities));
             entries_size_cell->update(get_file_size(stats.size));
             max_sequence_cell->update(fmt::format("{}", max_sequence));

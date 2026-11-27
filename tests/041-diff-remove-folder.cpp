@@ -161,7 +161,7 @@ TEST_CASE("remove folder", "[model]") {
             return builder.local_update("f1", pr);
         };
         auto names = {"a", "a/02", "a/01", "a/03"};
-        for (auto& name: names) {
+        for (auto &name : names) {
             mk_dir(name);
         }
         REQUIRE(builder.apply());
@@ -171,5 +171,4 @@ TEST_CASE("remove folder", "[model]") {
         REQUIRE(builder.remove_folder(*folder).apply());
         CHECK(test::count_children(*local_folder) == 0);
     }
-
 }

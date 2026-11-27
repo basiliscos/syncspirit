@@ -3,7 +3,6 @@
 
 #include "folders.h"
 #include "presence_item/folder.h"
-#include "presentation/folder_presence.h"
 #include "utils/base32.h"
 #include "proto/proto-helpers-db.h"
 #include "content/folder_widget.h"
@@ -27,7 +26,6 @@ struct widget_t final : content::folder_widget_t {
 
 folders_t::folders_t(app_supervisor_t &supervisor, Fl_Tree *tree) : parent_t(supervisor, tree, false) {
     supervisor.set_folders(this);
-    update_label();
 }
 
 void folders_t::update_label() {
@@ -35,12 +33,11 @@ void folders_t::update_label() {
     this->label(l.data());
 }
 
-auto folders_t::add_folder(presentation::folder_entity_t &folder_entity) -> augmentation_ptr_t {
+auto folders_t::add_folder(model::folder_t &folder) -> augmentation_ptr_t {
     auto augmentation = within_tree([&]() {
         auto self = supervisor.get_cluster()->get_device();
-        auto presence = folder_entity.get_presence(self.get());
-        auto folder_presence = static_cast<presentation::folder_presence_t *>(presence);
-        auto item = new folder_t(*folder_presence, supervisor, tree());
+        auto item = new folder_t(folder, *self, supervisor, tree());
+        item->update_label();
         return insert_by_label(item)->get_proxy();
     });
     update_label();
@@ -56,8 +53,8 @@ void folders_t::select_folder(std::string_view folder_id) {
     auto t = tree();
     for (int i = 0; i < children(); ++i) {
         auto folder = static_cast<folder_t *>(child(i));
-        auto &fp = static_cast<presentation::folder_presence_t &>(folder->get_presence());
-        if (fp.get_folder_info().get_folder()->get_id() == folder_id) {
+        auto &f = static_cast<model::folder_t &>(folder->get_entity());
+        if (f.get_id() == folder_id) {
             while (auto selected = t->first_selected_item()) {
                 t->deselect(selected);
             }

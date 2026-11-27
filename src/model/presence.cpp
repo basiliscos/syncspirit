@@ -134,7 +134,7 @@ presence_t *presence_t::get_sibling(const device_t *device_) noexcept {
 void presence_t::forget_entity() noexcept { entity = nullptr; }
 
 void presence_t::forget_presence() noexcept {
-    while(!children.empty()) {
+    while (!children.empty()) {
         children.back()->forget_presence();
     }
     if (parent) {
