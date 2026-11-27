@@ -46,7 +46,7 @@ void entity_t::set_parent(entity_t *value) noexcept {
 void entity_t::add_presense(presence_t &item) noexcept {
     assert(std::find(presences.begin(), presences.end(), &item) == presences.end());
     presences.push_back(&item);
-    best = {};
+    reset_best();
 }
 
 void entity_t::remove_presense(presence_t &item) noexcept {
@@ -54,7 +54,7 @@ void entity_t::remove_presense(presence_t &item) noexcept {
     assert(it != presences.end());
     item.forget_entity();
     presences.erase(it);
-    best = {};
+    reset_best();
 }
 
 presence_t *entity_t::get_presence(const model::device_t *device) noexcept {
@@ -76,6 +76,24 @@ void entity_t::add_child(entity_t &child) noexcept {
 
 void entity_t::commit(const utils::path_t &, const model::device_t *) noexcept {
     // TODO
+}
+
+void entity_t::reset_best(file_info_t *candidate) noexcept {
+    if (candidate == best) {
+        return;
+    }
+    if (!best) {
+        best = candidate;
+    } else {
+        if (candidate) {
+            auto r = model::compare(*best, *candidate, default_comparator);
+            if (r < 0) {
+                best = candidate;
+            }
+        } else {
+            best = candidate;
+        }
+    }
 }
 
 file_info_t *entity_t::get_best() noexcept {

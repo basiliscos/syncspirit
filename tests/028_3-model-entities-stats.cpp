@@ -42,15 +42,20 @@ TEST_CASE("entities & best of presences", "[model]") {
     auto local_folder = folder_info_t::create(sequencer->next_uuid(), db_folder_info, local_device, folder).value();
     auto peer_folder = folder_info_t::create(sequencer->next_uuid(), db_folder_info, peer_device, folder).value();
     auto sequence = std::int64_t{1};
-    auto mk_file = [&](const device_id_t &device, model::folder_info_t &folder_info, std::string_view name = "a.bin",
-                       std::uint64_t value = 10) -> model::file_info_ptr_t {
+
+    auto mk_proto = [&](const device_id_t &device, model::folder_info_t &folder_info, std::string_view name = "a.bin",
+                        std::uint64_t value = 10) -> proto::FileInfo {
         proto::FileInfo pr;
         proto::set_name(pr, name);
         proto::set_sequence(pr, ++sequence);
         auto device_id = device.get_uint();
         proto::add_counters(proto::get_version(pr), proto::Counter(device_id, value));
-        auto fi = file_info_t::create(sequencer->next_uuid(), pr, local_folder).value();
-        return fi;
+        return pr;
+    };
+    auto mk_file = [&](const device_id_t &device, model::folder_info_t &folder_info, std::string_view name = "a.bin",
+                       std::uint64_t value = 10) -> model::file_info_ptr_t {
+        proto::FileInfo pr = mk_proto(device, folder_info, name, value);
+        return file_info_t::create(sequencer->next_uuid(), pr, local_folder).value();
     };
 
     SECTION("empty folder-info") {
@@ -89,6 +94,19 @@ TEST_CASE("entities & best of presences", "[model]") {
             peer_folder->add_file(*peer_file);
             CHECK(file_entity->get_best() == peer_file.get());
         }
+    }
+
+    SECTION("updated local") {
+        auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 11);
+        peer_folder->add_file(*peer_file);
+        REQUIRE(file_entity->get_best() == peer_file.get());
+
+        auto lf_proto_2 = mk_proto(local_id, *peer_folder, "a.bin", 12);
+        bu::uuid uuid;
+        assign(uuid, local_file->get_uuid());
+        auto lf_file_2 = file_info_t::create(uuid, lf_proto_2, local_folder).value();
+        local_file->update(*lf_file_2);
+        CHECK(file_entity->get_best() == local_file.get());
     }
 }
 

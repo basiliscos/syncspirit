@@ -615,6 +615,9 @@ void file_info_t::update(const file_info_t &other) noexcept {
         }
     }
     features = (other.features & ~LOCAL_FLAGS) | (features & LOCAL_FLAGS);
+    if (entity) {
+        entity->reset_best(this);
+    }
 }
 
 utils::poly_path_view_t file_info_t::make_conflicting_name(const utils::allocator_t &allocator) const noexcept {

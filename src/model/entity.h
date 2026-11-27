@@ -24,7 +24,6 @@ using presence_ptr_t = model::intrusive_ptr_t<presence_t>;
 struct cluster_file_presence_t;
 
 struct file_entity_t;
-struct folder_entity_t;
 
 struct SYNCSPIRIT_API entities_monitor_t {
     virtual void on_update(const entity_t &entity) noexcept = 0;
@@ -64,10 +63,12 @@ struct SYNCSPIRIT_API entity_t : model::augmentable_t {
   protected:
     friend struct bulk_loader_t;
     friend struct presence_t;
+    friend struct file_info_t;
     friend struct file_entity_t;
     friend struct folder_entity_t;
     friend struct cluster_file_presence_t;
 
+    void reset_best(file_info_t *candidate = nullptr) noexcept;
     void forget_parent() noexcept;
     void clear_children() noexcept;
     void set_parent(entity_t *parent) noexcept;
