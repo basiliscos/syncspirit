@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2025-2026 Ivan Baidakou
 
 #include "rx_tx.h"
 #include "model/cluster.h"
@@ -17,13 +17,13 @@ auto rx_tx_t::apply_impl(apply_controller_t &controller, void *custom) const noe
     if (peer) {
         peer->set_rx_bytes(peer->get_rx_bytes() + rx_size);
         peer->set_tx_bytes(peer->get_tx_bytes() + tx_size);
-        peer->notify_update();
+        peer->notify_update(custom);
     }
 
     auto self = cluster.get_device();
     self->set_rx_bytes(self->get_rx_bytes() + rx_size);
     self->set_tx_bytes(self->get_tx_bytes() + tx_size);
-    self->notify_update();
+    self->notify_update(custom);
 
     return applicator_t::apply_sibling(controller, custom);
 }

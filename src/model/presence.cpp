@@ -208,4 +208,13 @@ void presence_t::remove_child(const presence_t &child) noexcept {
 
 void presence_t::reset_normalization() noexcept { features = features & ~F::normalized; }
 
+void presence_t::notify_update(void *custom) noexcept {
+    if (extension) {
+        extension->on_update(custom);
+    }
+    if (entity && entity->extension) {
+        entity->extension->on_update(custom);
+    }
+}
+
 } // namespace syncspirit::model

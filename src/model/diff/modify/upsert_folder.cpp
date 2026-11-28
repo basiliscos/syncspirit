@@ -74,7 +74,7 @@ auto upsert_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
     } else {
         prev_folder->assign_fields(db);
         if (auto aug = prev_folder->get_augmentation(); aug) {
-            aug->on_update();
+            aug->on_update(custom);
         }
     }
 

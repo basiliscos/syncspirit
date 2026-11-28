@@ -28,6 +28,7 @@
 #include "model/diff/modify/update_peer.h"
 #include "model/diff/modify/share_folder.h"
 #include "model/diff/peer/update_folder.h"
+#include "updates_monitor.h"
 #include "utils/io.h"
 #include "utils/format.hpp"
 #include "utils/path_view.hpp"
@@ -145,7 +146,8 @@ app_supervisor_t::app_supervisor_t(config_t &config)
 }
 
 app_supervisor_t::~app_supervisor_t() {
-    delayed_items.clear();
+    delayed_augmentations.clear();
+    delayed_entities.clear();
     detach_main_window();
     utils::get_root_logger()->debug("~app_supervisor_t()");
 }
@@ -216,7 +218,7 @@ void app_supervisor_t::on_model_response(model::message::model_response_t &res) 
 void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload::apply_context_t &context) noexcept {
     auto buffer = std::array<std::byte, 16 * 1024>();
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
-    auto allocator = std::pmr::polymorphic_allocator<std::string>(&pool);
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
 
 #if 0
     auto updated_entities = entities_ptrs_t(allocator);
@@ -235,8 +237,9 @@ void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload
     }
 
     auto attachment = app_context_attachment{guards, monitor};
-    context.custom_payload = &attachment;
 #endif
+    auto updates_monitor = updates_monitor_t(delayed_augmentations, delayed_entities);
+    context.custom_payload = &updates_monitor;
     process_impl(diff, context);
     if (context.message_payload) {
         for (auto it = begin(callbacks); it != end(callbacks); ++it) {
@@ -248,6 +251,7 @@ void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload
             }
         }
     }
+
 #if 0
     for (auto &entity : deleted_entities) {
         updated_entities.erase(entity.get());
@@ -845,14 +849,24 @@ void app_supervisor_t::soft_restart() {
 }
 
 void app_supervisor_t::on_frame_render_timer(r::request_id_t, bool cancelled) noexcept {
-    auto items = std::move(delayed_items);
     if (!cancelled) {
         main_window->on_frame_render();
-        for (auto &item : items) {
-            if (item->use_count() > 1) {
-                item->on_update();
+
+        auto augs = std::move(delayed_augmentations);
+        for (auto &aug : augs) {
+            if (aug->use_count() > 1 && owner) {
+                aug->do_update();
             }
         }
+        auto entities = std::move(delayed_entities);
+        for (auto &e : entities) {
+            auto &aug = e->get_augmentation();
+            if (aug) {
+                auto own_aug = static_cast<augmentation_base_t *>(aug.get());
+                own_aug->do_update();
+            }
+        }
+
         if (devices) {
             devices->on_frame_render();
         }

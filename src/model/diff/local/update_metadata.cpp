@@ -22,7 +22,7 @@ auto update_metadata_t::apply_impl(apply_controller_t &controller, void *custom)
         for (auto &p : folder->get_presences()) {
             auto &fi = *static_cast<model::folder_info_t *>(p.get());
             fi.set_metadata_comparator(comparator.clone());
-            fi.notify_update();
+            fi.notify_update(custom);
         }
     }
     return applicator_t::apply_sibling(controller, custom);

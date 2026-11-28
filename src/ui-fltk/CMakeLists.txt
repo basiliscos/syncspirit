@@ -36,6 +36,7 @@ add_executable(syncspirit-fltk WIN32 MACOSX_BUNDLE
     symbols.cpp
     tree_item.cpp
     tree_view.cpp
+    updates_monitor.cpp
     utils.cpp
     config/category.cpp
     config/control.cpp

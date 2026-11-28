@@ -89,7 +89,7 @@ auto update_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
             if (prev_seq < new_seq) {
                 prev_file->update(*file);
                 file = std::move(prev_file);
-                file->notify_update();
+                file->notify_update(custom);
             } else if (prev_seq == new_seq) {
                 LOG_TRACE(log, "update_folder_t, apply(); skipping update for '{}', seq. {}", new_seq, *file);
             }
@@ -110,7 +110,7 @@ auto update_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
         iterator->on_upsert(folder_info);
     }
 
-    folder_info->notify_update();
+    folder_info->notify_update(custom);
     return r;
 }
 

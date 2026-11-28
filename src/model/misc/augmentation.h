@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2024-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #pragma once
 
@@ -31,7 +31,7 @@ inline void intrusive_ptr_release(const ref_countable_base_t *ptr) noexcept {
 
 struct SYNCSPIRIT_API augmentation_t : ref_countable_t {
     augmentation_t() = default;
-    inline virtual void on_update() noexcept {};
+    inline virtual void on_update(void *) noexcept {};
     inline virtual void on_delete() noexcept {};
 };
 
@@ -47,7 +47,7 @@ struct SYNCSPIRIT_API augmentable_t : ref_countable_t {
 
     augmentation_ptr_t &get_augmentation() noexcept;
 
-    void notify_update() noexcept;
+    virtual void notify_update(void *) noexcept;
 
   protected:
     augmentation_ptr_t extension;

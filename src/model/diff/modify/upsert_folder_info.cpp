@@ -51,7 +51,7 @@ auto upsert_folder_info_t::apply_impl(apply_controller_t &controller, void *cust
         fi->set_index(index_id);
         LOG_TRACE(log, "applying upsert_folder_info_t (update), folder = {} ({}), device = {}, index = {:x}",
                   folder->get_label(), folder_id, device->device_id(), index_id);
-        fi->notify_update();
+        fi->notify_update(custom);
     } else {
         LOG_TRACE(log, "applying upsert_folder_info_t (create), folder = {} ({}), device = {}, index = {:x}",
                   folder->get_label(), folder_id, device->device_id(), index_id);
@@ -69,7 +69,7 @@ auto upsert_folder_info_t::apply_impl(apply_controller_t &controller, void *cust
     if (auto iterator = fi->get_device()->get_iterator(); iterator) {
         iterator->on_upsert(fi);
     }
-    folder->notify_update();
+    folder->notify_update(custom);
 
     return applicator_t::apply_sibling(controller, custom);
 }

@@ -20,8 +20,8 @@ auto scan_finish_t::apply_impl(apply_controller_t &controller, void *custom) con
     auto r = applicator_t::apply_sibling(controller, custom);
     auto local_device = cluster.get_device();
     auto &local_folder = *folder->get_folder_info(*local_device);
-    local_folder.notify_update();
-    folder->notify_update();
+    local_folder.notify_update(custom);
+    folder->notify_update(custom);
     return r;
 }
 

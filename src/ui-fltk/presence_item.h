@@ -31,6 +31,7 @@ struct presence_item_t : dynamic_item_t, model::augmentation_t {
     presence_item_ptr_t safe_detach(int child_index);
     void on_delete() noexcept override;
     void on_update() noexcept override;
+    void on_model_update(updates_monitor_t &) noexcept override;
 
   protected:
     void insert_node(presence_item_ptr_t node, int position);

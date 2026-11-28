@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "tree_item.h"
+#include "updates_monitor.h"
 #include "utils.hpp"
 
 using namespace syncspirit::fltk;
@@ -30,6 +31,12 @@ void tree_item_t::on_close() {}
 void tree_item_t::update_label() {}
 
 void tree_item_t::on_frame_render() {}
+
+void tree_item_t::on_model_update(updates_monitor_t &monitor) noexcept {
+    if (augmentation) {
+        monitor.on_update(*augmentation);
+    }
+}
 
 void tree_item_t::refresh_content() {
     if (content) {

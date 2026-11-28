@@ -52,7 +52,7 @@ auto peer_state_t::apply_impl(apply_controller_t &controller, void *custom) cons
         if (state.is_online()) {
             peer->update_contact(client_name, client_version);
         }
-        peer->notify_update();
+        peer->notify_update(custom);
     } else {
         LOG_DEBUG(log, "peer_state_t, ignored {}, device = {}", (int)conn_state, peer->device_id().get_short());
     }

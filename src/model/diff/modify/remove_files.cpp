@@ -13,9 +13,10 @@
 using namespace syncspirit;
 using namespace syncspirit::model::diff::modify;
 
+using queue_t = std::pmr::list<model::presence_t *>;
+using F = model::presence_t::features_t;
+
 remove_files_t::remove_files_t(const folder_info_t &fi, orphaned_blocks_t *orphaned_blocks_) noexcept {
-    using queue_t = std::pmr::list<model::presence_t *>;
-    using F = model::presence_t::features_t;
 
     auto &device = *fi.get_device();
     folder_id = fi.get_folder()->get_id();
@@ -68,6 +69,20 @@ auto remove_files_t::apply_impl(apply_controller_t &controller, void *custom) co
     if (folder) {
         auto peer_folder = folder->get_folder_info(device_id);
         if (peer_folder) {
+            auto buffer = std::array<std::byte, 1024 * 32>();
+            auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+            auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+            auto queue = queue_t(allocator);
+
+            while (!queue.empty()) {
+                auto p = queue.front();
+                queue.pop_front();
+                p->notify_update(custom);
+                for (auto &c : p->get_children()) {
+                    queue.push_back(c);
+                }
+            };
+
             peer_folder->clear();
         }
     }

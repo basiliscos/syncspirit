@@ -198,7 +198,7 @@ auto advance_t::apply_impl(apply_controller_t &controller, void *custom) const n
     LOG_TRACE(log, "advance_t ({}), file: '{}', size: {}, blocks: {}, seq.: {}", stringify(action), *local_file_ptr,
               size, proto::get_blocks_size(proto_local), sequence);
 
-    local_file_ptr->notify_update();
+    local_file_ptr->notify_update(custom);
 
     return applicator_t::apply_sibling(controller, custom);
 }

@@ -87,6 +87,8 @@ struct SYNCSPIRIT_API presence_t : model::augmentable_t {
     bool is_unique() const noexcept;
     void reset_normalization() noexcept;
 
+    void notify_update(void *) noexcept override;
+
   protected:
     friend struct entity_t;
     friend struct cluster_file_presence_t;

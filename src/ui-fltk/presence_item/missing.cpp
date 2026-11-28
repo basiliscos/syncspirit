@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Ivan Baidakou
 
 #include "missing.h"
+#include "augmentation.h"
 #include <cassert>
 
 using namespace syncspirit::fltk;
@@ -10,6 +11,7 @@ using namespace syncspirit::fltk::tree_item;
 missing_t::missing_t(presence_item_t &host_, model::entity_t &entity_)
     : parent_t(entity_, host_.get_device(), host_.supervisor, host_.tree(), false), host{host_} {
     assert(!entity.get_presence(&device));
+    augmentation = new fltk::augmentation_t(this);
     if (entity.get_children().size()) {
         populate_dummy_child();
     }

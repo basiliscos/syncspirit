@@ -4,6 +4,7 @@
 #include "presence_item.h"
 #include "presence_item/cluster.h"
 #include "presence_item/missing.h"
+#include "updates_monitor.h"
 #include "symbols.h"
 
 #include <fmt/format.h>
@@ -35,15 +36,27 @@ static auto make_item(presence_item_t &parent, entity_t &entity, presence_t *pre
             return static_cast<presence_item_t *>(aug.get());
         }
     }
+    auto entity_aug = static_cast<augmentation_proxy_t *>(entity.get_augmentation().get());
+    if (!entity_aug) {
+        entity_aug = new augmentation_proxy_t();
+        entity.set_augmentation(entity_aug);
+    }
     auto f = presence ? presence->get_features() : F::missing;
+    auto r = presence_item_ptr_t();
     if (f & F::cluster) {
         if ((f & F::directory) || (f & F::file)) {
-            return new tree_item::cluster_t(entity, parent.get_device(), parent.supervisor, parent.tree());
+            r = new tree_item::cluster_t(entity, parent.get_device(), parent.supervisor, parent.tree());
         }
     } else if (f & F::missing) {
-        return new tree_item::missing_t(parent, entity);
+        r = new tree_item::missing_t(parent, entity);
     }
-    return {};
+    if (r) {
+        auto aug = r->augmentation.get();
+        if (aug) {
+            entity_aug->add(*aug);
+        }
+    }
+    return r;
 }
 
 presence_item_t::presence_item_t(model::entity_t &entity_, model::device_t &device_, app_supervisor_t &supervisor,
@@ -348,3 +361,5 @@ void presence_item_t::on_update() noexcept {
     }
     parent_t::on_update();
 }
+
+void presence_item_t::on_model_update(updates_monitor_t &monitor) noexcept { monitor.on_update(entity); }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2025-2026 Ivan Baidakou
 
 #include "augmentation.h"
 
@@ -16,9 +16,9 @@ void augmentable_t::set_augmentation(augmentation_ptr_t value) noexcept { extens
 
 augmentation_ptr_t &augmentable_t::get_augmentation() noexcept { return extension; }
 
-void augmentable_t::notify_update() noexcept {
+void augmentable_t::notify_update(void *custom) noexcept {
     if (extension) {
-        extension->on_update();
+        extension->on_update(custom);
     }
 }
 

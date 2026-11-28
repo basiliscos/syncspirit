@@ -32,7 +32,7 @@ auto file_availability_t::apply_impl(apply_controller_t &controller, void *custo
             }
             f->mark_local(true);
             f->recheck(*folder_info);
-            f->notify_update();
+            f->notify_update(custom);
         }
     }
     return applicator_t::apply_sibling(controller, custom);
