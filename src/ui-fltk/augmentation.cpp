@@ -36,6 +36,8 @@ void augmentation_t::do_update() noexcept {
     }
 }
 
+augmentation_proxy_t::~augmentation_proxy_t() { on_delete(); }
+
 void augmentation_proxy_t::release_owner() noexcept {}
 
 tree_item_t *augmentation_proxy_t::get_owner() noexcept { return {}; }
@@ -51,6 +53,7 @@ void augmentation_proxy_t::on_delete() noexcept {
     for (auto &aug : augs) {
         aug->on_delete();
     }
+    augs.clear();
 }
 
 void augmentation_proxy_t::on_update(void *custom) noexcept {

@@ -15,20 +15,14 @@ missing_t::missing_t(presence_item_t &host_, model::entity_t &entity_)
     }
 }
 
-missing_t::~missing_t() {
-#if 0
-    auto p = static_cast<presentation::missing_file_presence_t *>(presence);
-    presence = {};
-    p->remove(this);
-#endif
-}
+missing_t::~missing_t() { deleted = true; }
 
 void missing_t::on_delete() noexcept {
     select_other();
     if (auto p = parent(); p) {
         if (auto index = p->find_child(this); index >= 0) {
             auto holder = dynamic_cast<presence_item_t *>(p)->safe_detach(index);
-            if (!presence) { // it is already in d-tor
+            if (deleted) { // it is already in d-tor
                 holder.detach();
             }
         }

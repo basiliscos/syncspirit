@@ -36,6 +36,7 @@ struct augmentation_proxy_t final : augmentation_base_t {
     using augmentations_t = std::unordered_set<augmentation_ptr_t>;
 
     augmentation_proxy_t() noexcept = default;
+    ~augmentation_proxy_t();
 
     void add(augmentation_base_t &) noexcept;
     void release(augmentation_base_t &) noexcept;

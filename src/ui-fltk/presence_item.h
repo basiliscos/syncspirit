@@ -45,6 +45,7 @@ struct presence_item_t : dynamic_item_t, model::augmentation_t {
     model::device_t &device;
     model::presence_t *presence;
     bool expanded;
+    bool deleted = false;
 };
 
 } // namespace syncspirit::fltk
