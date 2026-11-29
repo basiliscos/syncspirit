@@ -36,13 +36,13 @@ static auto make_item(presence_item_t &parent, entity_t &entity, presence_t *pre
             return static_cast<presence_item_t *>(aug.get());
         }
     }
-    auto f = presence ? presence->get_features() : F::missing;
     auto r = presence_item_ptr_t();
-    if (f & F::cluster) {
-        if ((f & F::directory) || (f & F::file)) {
+    if (presence) {
+        auto f = presence->get_features();
+        if (f & (F::directory | F::file | F::symblink)) {
             r = new tree_item::cluster_t(entity, parent.get_device(), parent.supervisor, parent.tree());
         }
-    } else if (f & F::missing) {
+    } else {
         r = new tree_item::missing_t(parent, entity);
     }
     return r;
@@ -210,32 +210,28 @@ void presence_item_t::show_child(model::entity_t &child_entity, std::uint32_t ma
             if (&c->get_entity() == &child_entity) {
                 auto p = c->get_presence();
                 auto child_presence = child_entity.get_presence(&device);
-#if 0
-                if (p != &child_presence) {
-#endif
-                auto child_holder = presence_item_ptr_t();
-                bool need_expand = c->is_expanded();
-                bool need_open = c->is_open();
-                if (p->get_features() & F::missing) {
-                    child_holder = safe_detach(i);
+                if (p != child_presence) {
+                    auto child_holder = presence_item_ptr_t();
+                    bool need_expand = c->is_expanded();
+                    bool need_open = c->is_open();
+                    if (!p) {
+                        child_holder = safe_detach(i);
+                    }
+                    auto node = make_item(*this, c->get_entity(), child_presence);
+                    for (int j = 0; child_holder && child_holder->children(); ++j) {
+                        auto n = child_holder->deparent(0);
+                        node->reparent(n, j);
+                    }
+                    insert_node(node, i);
+                    node->show(mask, true, 0);
+                    if (need_expand || need_open) {
+                        node->open();
+                        node->on_open();
+                    }
+                    if (!need_open) {
+                        node->close();
+                    }
                 }
-                auto node = make_item(*this, c->get_entity(), child_presence);
-                for (int j = 0; child_holder && child_holder->children(); ++j) {
-                    auto n = child_holder->deparent(0);
-                    node->reparent(n, j);
-                }
-                insert_node(node, i);
-                node->show(mask, true, 0);
-                if (need_expand || need_open) {
-                    node->open();
-                    node->on_open();
-                }
-                if (!need_open) {
-                    node->close();
-                }
-#if 0
-                }
-#endif
                 found = true;
                 break;
             }

@@ -446,38 +446,44 @@ auto app_supervisor_t::apply(const model::diff::modify::add_ignored_device_t &di
 auto app_supervisor_t::apply(const model::diff::advance::advance_t &diff, void *custom) noexcept
     -> outcome::result<void> {
     auto r = parent_t::apply(diff, custom);
-#if 0
     if (r) {
         auto folder = cluster->get_folders().by_id(diff.folder_id);
         auto augmentation = folder->get_augmentation().get();
-        auto folder_entity = static_cast<presentation::folder_entity_t *>(augmentation);
-        if (folder_entity) {
-            auto local_fi = folder->get_folder_info(*cluster->get_device());
-            auto file_name = proto::get_name(diff.proto_local);
-            auto local_file = local_fi->get_file_infos().by_name(file_name);
-            if (local_file) {
-                auto entity = folder_entity->on_insert(*local_file, *local_fi);
-                if (entity) {
+        auto local_fi = folder->get_folder_info(*cluster->get_device());
+        auto file_name = proto::get_name(diff.proto_local);
+        auto local_file = local_fi->get_by_path(file_name);
+        if (local_file) {
+            auto parent_presence = local_file->get_parent();
+            auto &parent_aug = parent_presence->get_augmentation();
+            if (parent_aug) {
+                auto parent_item = static_cast<presence_item_t *>(parent_aug.get());
+                auto mask = mask_nodes();
+                parent_item->show_child(*local_file->get_entity(), mask);
+            }
+        }
+#if 0
+            auto entity = local_file->get_entity();
+            if (entity) {
+                auto parent_entity = entity->get_parent();
+                auto& parent_entity_aug = parent_entity->get_augmentation();
+                if (parent_entity_aug) { // is parent entity shown?
                     auto mask = mask_nodes();
-                    for (auto presence : entity->get_presences()) {
-                        using F = presence_t::features_t;
-                        if (!(presence->get_features() & F::missing)) {
-                            auto parent_presence = presence->get_parent();
-                            if (parent_presence) {
-                                auto aug = parent_presence->get_augmentation().get();
-                                if (aug) {
-                                    auto parent_item = static_cast<presence_item_t *>(aug);
-                                    parent_item->show_child(*presence, mask);
-                                    parent_item->tree()->redraw();
-                                }
+                    for (auto c : parent_entity->get_children()) {
+                        auto parent_presence = c->get_parent();
+                        if (parent_presence) {
+                            auto aug = parent_presence->get_augmentation().get();
+                            if (aug) {
+                                auto parent_item = static_cast<presence_item_t *>(aug);
+                                parent_item->show_child(*c, mask);
+                                parent_item->tree()->redraw();
                             }
                         }
                     }
                 }
             }
         }
-    }
 #endif
+    }
     return r;
 }
 
