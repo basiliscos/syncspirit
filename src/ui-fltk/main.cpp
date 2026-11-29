@@ -523,6 +523,15 @@ int app_main(app_context_t &app_ctx) {
     main_window.reset();
     logger->trace("fltk context has been destroyed, code = {}", code);
 
+    // cleanup all pending FLTK-callbacks:
+    // https://github.com/fltk/fltk/issues/1652
+    {
+        Fl_Awake_Handler cb;
+        void *data;
+        while (Fl::get_awake_handler_(cb, data) == 0) {
+            // NOOP;
+        }
+    }
     Fl::unlock();
     return code;
 }
