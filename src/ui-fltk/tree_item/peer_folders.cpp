@@ -20,6 +20,7 @@ peer_folders_t::peer_folders_t(model::device_t &peer_, app_supervisor_t &supervi
             auto &augmentation = f.get_augmentation();
             if (augmentation) {
                 auto folder = new folder_t(f, peer, supervisor, tree);
+                folder->update_label();
                 insert_by_label(folder);
             }
         }

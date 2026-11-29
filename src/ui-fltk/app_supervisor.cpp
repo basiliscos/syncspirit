@@ -489,8 +489,7 @@ auto app_supervisor_t::apply(const model::diff::modify::upsert_folder_t &diff, v
         auto folder = cluster->get_folders().by_id(folder_id);
         if (!folder->get_augmentation()) {
             auto folders_node = static_cast<tree_item::folders_t *>(folders);
-            auto augmentation = folders_node->add_folder(*folder);
-            folder->set_augmentation(augmentation);
+            folders_node->add_folder(*folder);
 #if 0
             auto ctx = static_cast<model::payload::apply_context_t *>(custom);
             auto attachment = static_cast<app_context_attachment *>(ctx->custom_payload);
@@ -624,7 +623,6 @@ void app_supervisor_t::commit_loading() noexcept {
         auto text = fmt::format("building model of cluster folder '{}'({}) ...", folder->get_label(), folder->get_id());
         main_window->set_splash_text(text);
         folders_node->add_folder(*folder);
-        // folder->set_augmentation(folder_entity);
     }
 
     auto devices_node = static_cast<tree_item::devices_t *>(devices);

@@ -24,7 +24,7 @@ struct widget_t final : content::folder_widget_t {
 };
 } // namespace
 
-folders_t::folders_t(app_supervisor_t &supervisor, Fl_Tree *tree) : parent_t(supervisor, tree, false) {
+folders_t::folders_t(app_supervisor_t &supervisor, Fl_Tree *tree) noexcept : parent_t(supervisor, tree, false) {
     supervisor.set_folders(this);
 }
 
@@ -33,15 +33,13 @@ void folders_t::update_label() {
     this->label(l.data());
 }
 
-auto folders_t::add_folder(model::folder_t &folder) -> augmentation_ptr_t {
-    auto augmentation = within_tree([&]() {
+void folders_t::add_folder(model::folder_t &folder) noexcept {
+    within_tree([&]() {
         auto self = supervisor.get_cluster()->get_device();
         auto item = new folder_t(folder, *self, supervisor, tree());
         item->update_label();
-        return insert_by_label(item)->get_proxy();
+        insert_by_label(item);
     });
-    update_label();
-    return augmentation;
 }
 
 void folders_t::remove_child(tree_item_t *child) {
@@ -49,7 +47,7 @@ void folders_t::remove_child(tree_item_t *child) {
     update_label();
 }
 
-void folders_t::select_folder(std::string_view folder_id) {
+void folders_t::select_folder(std::string_view folder_id) noexcept {
     auto t = tree();
     for (int i = 0; i < children(); ++i) {
         auto folder = static_cast<folder_t *>(child(i));

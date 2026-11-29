@@ -85,7 +85,7 @@ void tree_item_t::select_other() {
     });
 }
 
-auto tree_item_t::get_proxy() -> augmentation_ptr_t { return augmentation; }
+auto tree_item_t::get_proxy() noexcept -> augmentation_ptr_t & { return augmentation; }
 
 auto tree_item_t::insert_by_label(tree_item_t *child_node, int start_index, int end_index) -> tree_item_t * {
     auto new_label = std::string_view(child_node->label());

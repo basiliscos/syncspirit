@@ -28,7 +28,8 @@ struct widget_t : content::folder_widget_t {
 
 } // namespace
 
-folder_t::folder_t(model::folder_t &entity_, model::device_t &device_, app_supervisor_t &supervisor_, Fl_Tree *tree_)
+folder_t::folder_t(model::folder_t &entity_, model::device_t &device_, app_supervisor_t &supervisor_,
+                   Fl_Tree *tree_) noexcept
     : parent_t(entity_, device_, supervisor_, tree_) {
     populate_dummy_child();
 }

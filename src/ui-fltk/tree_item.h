@@ -41,7 +41,7 @@ struct tree_item_t : Fl_Tree_Item {
     virtual void on_model_update(updates_monitor_t &) noexcept;
 
     void select_other();
-    augmentation_ptr_t get_proxy();
+    augmentation_ptr_t &get_proxy() noexcept;
 
     template <typename Fn> auto within_tree(Fn &&fn) {
         using result_t = decltype(fn());

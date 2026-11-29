@@ -10,7 +10,7 @@ namespace syncspirit::fltk::presence_item {
 struct folder_t final : presence_item_t {
     using parent_t = presence_item_t;
 
-    folder_t(model::folder_t &entity, model::device_t &device, app_supervisor_t &supervisor, Fl_Tree *tree);
+    folder_t(model::folder_t &entity, model::device_t &device, app_supervisor_t &supervisor, Fl_Tree *tree) noexcept;
     ~folder_t();
     bool on_select() override;
 };

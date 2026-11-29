@@ -9,10 +9,10 @@ namespace syncspirit::fltk::tree_item {
 
 struct folders_t final : tree_item_t {
     using parent_t = tree_item_t;
-    folders_t(app_supervisor_t &supervisor, Fl_Tree *tree);
+    folders_t(app_supervisor_t &supervisor, Fl_Tree *tree) noexcept;
 
-    void select_folder(std::string_view folder_id);
-    augmentation_ptr_t add_folder(model::folder_t &folder);
+    void select_folder(std::string_view folder_id) noexcept;
+    void add_folder(model::folder_t &folder) noexcept;
     void update_label() override;
 
     bool on_select() override;

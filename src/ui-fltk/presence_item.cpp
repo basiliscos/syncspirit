@@ -36,11 +36,6 @@ static auto make_item(presence_item_t &parent, entity_t &entity, presence_t *pre
             return static_cast<presence_item_t *>(aug.get());
         }
     }
-    auto entity_aug = static_cast<augmentation_proxy_t *>(entity.get_augmentation().get());
-    if (!entity_aug) {
-        entity_aug = new augmentation_proxy_t();
-        entity.set_augmentation(entity_aug);
-    }
     auto f = presence ? presence->get_features() : F::missing;
     auto r = presence_item_ptr_t();
     if (f & F::cluster) {
@@ -50,24 +45,23 @@ static auto make_item(presence_item_t &parent, entity_t &entity, presence_t *pre
     } else if (f & F::missing) {
         r = new tree_item::missing_t(parent, entity);
     }
-    if (r) {
-        auto aug = r->augmentation.get();
-        if (aug) {
-            entity_aug->add(*aug);
-        }
-    }
     return r;
 }
 
 presence_item_t::presence_item_t(model::entity_t &entity_, model::device_t &device_, app_supervisor_t &supervisor,
-                                 Fl_Tree *tree, bool augment)
-    : parent_t(supervisor, tree, false), entity{entity_}, device{device_}, expanded{false} {
+                                 Fl_Tree *tree) noexcept
+    : parent_t(supervisor, tree, true), entity{entity_}, device{device_}, expanded{false} {
     presence = entity.get_presence(&device);
-    if (augment) {
-        assert(presence);
+    if (presence) {
         assert(!presence->get_augmentation());
         presence->set_augmentation(*this);
     }
+    auto entity_aug = static_cast<augmentation_proxy_t *>(entity.get_augmentation().get());
+    if (!entity_aug) {
+        entity_aug = new augmentation_proxy_t();
+        entity.set_augmentation(entity_aug);
+    }
+    entity_aug->add(*augmentation);
 }
 
 presence_item_t::~presence_item_t() {

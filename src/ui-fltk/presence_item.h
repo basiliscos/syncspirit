@@ -16,8 +16,8 @@ struct presence_item_t : dynamic_item_t, model::augmentation_t {
     using parent_t = dynamic_item_t;
     using parent_t::on_update;
 
-    presence_item_t(model::entity_t &entity, model::device_t &device, app_supervisor_t &supervisor, Fl_Tree *tree,
-                    bool augment = true);
+    presence_item_t(model::entity_t &entity, model::device_t &device, app_supervisor_t &supervisor,
+                    Fl_Tree *tree) noexcept;
     ~presence_item_t();
 
     bool show(std::uint32_t hide_mask, bool refresh_labels, std::int32_t depth) override;
