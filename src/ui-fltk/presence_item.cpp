@@ -10,11 +10,50 @@
 #include <fmt/format.h>
 #include <memory_resource>
 #include <cassert>
+#include <iterator>
+#include <algorithm>
 
 using namespace syncspirit::model;
 using namespace syncspirit::fltk;
 
 using F = presence_t::features_t;
+
+using entities_t = std::pmr::vector<entity_t *>;
+using allocator_t = std::pmr::polymorphic_allocator<char>;
+
+static entities_t make_sorted(const entity_t::children_t &entities, device_t &device,
+                              const allocator_t &allocator) noexcept {
+    auto r = entities_t(allocator);
+    r.reserve(entities.size());
+    for (auto &e : entities) {
+        r.push_back(e.get());
+    }
+    auto comparator = [&device](entity_t *l, entity_t *r) -> bool {
+        auto lp = l->get_presence(&device);
+        if (!lp) {
+            lp = l->get_best();
+        }
+        auto rp = r->get_presence(&device);
+        if (!rp) {
+            rp = r->get_best();
+        }
+
+        auto lf = lp->get_features();
+        auto rf = rp->get_features();
+        auto ld = lf & F::directory;
+        auto rd = rf & F::directory;
+        if (ld && !rd) {
+            return true;
+        } else if (!ld && rd) {
+            return false;
+        }
+        auto l_name = l->get_path()->get_filename();
+        auto r_name = r->get_path()->get_filename();
+        return l_name < r_name;
+    };
+    std::sort(r.begin(), r.end(), comparator);
+    return r;
+}
 
 inline static bool is_hidden(presence_t *presence, entity_t &entity, std::uint32_t hide_mask) {
     auto features = presence ? presence->get_features() : F::missing;
@@ -93,10 +132,14 @@ void presence_item_t::on_open() {
 
     safe_detach(0);
     expanded = true;
-
-    int position = 0;
     auto hide_mask = supervisor.mask_nodes();
-    for (auto e : entity.get_children()) {
+    int position = 0;
+
+    auto buffer = std::array<std::byte, 1024 * 32>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    auto sorted_childen = make_sorted(entity.get_children(), device, allocator);
+    for (auto e : sorted_childen) {
         auto c = e->get_presence(&device);
         if (!is_hidden(c, *e, hide_mask)) {
             auto node = make_item(*this, *e, c);
@@ -169,6 +212,10 @@ bool presence_item_t::show(std::uint32_t hide_mask, bool refresh_labels, int32_t
         update_label();
     }
     auto nodes = nodes_storage_t();
+    auto buffer = std::array<std::byte, 1024 * 32>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+
     if (depth >= 1 && expanded) {
         while (children()) {
             auto node = safe_detach(0);
@@ -185,9 +232,10 @@ bool presence_item_t::show(std::uint32_t hide_mask, bool refresh_labels, int32_t
             item->update_label();
             return item;
         };
-        auto &children = entity.get_children();
+
         int i = 0, j = 0;
-        for (auto &e : children) {
+        auto sorted_childen = make_sorted(entity.get_children(), device, allocator);
+        for (auto &e : sorted_childen) {
             auto p = e->get_presence(&device);
             if (!is_hidden(p, *e, hide_mask)) {
                 auto item = get_or_create_child(*e, p).detach();

@@ -448,7 +448,6 @@ auto app_supervisor_t::apply(const model::diff::advance::advance_t &diff, void *
     auto r = parent_t::apply(diff, custom);
     if (r) {
         auto folder = cluster->get_folders().by_id(diff.folder_id);
-        auto augmentation = folder->get_augmentation().get();
         auto local_fi = folder->get_folder_info(*cluster->get_device());
         auto file_name = proto::get_name(diff.proto_local);
         auto local_file = local_fi->get_by_path(file_name);
