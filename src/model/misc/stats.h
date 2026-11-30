@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <algorithm>
 
 namespace syncspirit::model {
 
@@ -37,6 +38,8 @@ struct entity_stats_t {
 struct presence_stats_t : entity_stats_t {
     std::int32_t cluster_entries = 0;
     std::int32_t local_entries = 0;
+    std::int64_t max_sequence = 0;
+    std::int64_t min_sequence = 0;
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
@@ -44,15 +47,17 @@ struct presence_stats_t : entity_stats_t {
         static_cast<entity_stats_t &>(*this) += o;
         cluster_entries += o.cluster_entries;
         local_entries += o.local_entries;
+        max_sequence = std::max(max_sequence, o.max_sequence);
+        min_sequence = std::min(min_sequence, o.min_sequence);
         return *this;
     }
 
-    inline presence_stats_t &operator-=(const presence_stats_t &o) noexcept {
-        static_cast<entity_stats_t &>(*this) += o;
-        cluster_entries -= o.cluster_entries;
-        local_entries -= o.local_entries;
-        return *this;
-    }
+    // inline presence_stats_t &operator-=(const presence_stats_t &o) noexcept {
+    //     static_cast<entity_stats_t &>(*this) += o;
+    //     cluster_entries -= o.cluster_entries;
+    //     local_entries -= o.local_entries;
+    //     return *this;
+    // }
 
     inline presence_stats_t operator-(const presence_stats_t &o) const noexcept {
         auto &self = static_cast<const entity_stats_t &>(*this);
@@ -60,12 +65,14 @@ struct presence_stats_t : entity_stats_t {
             {self - o},
             cluster_entries - o.cluster_entries,
             local_entries - o.local_entries,
+            std::max(max_sequence, o.max_sequence),
+            std::min(min_sequence, o.min_sequence),
         };
     }
-    inline presence_stats_t operator-() const noexcept {
-        auto &self = static_cast<const entity_stats_t &>(*this);
-        return {-self, -cluster_entries, -local_entries};
-    }
+    // inline presence_stats_t operator-() const noexcept {
+    //     auto &self = static_cast<const entity_stats_t &>(*this);
+    //     return {-self, -cluster_entries, -local_entries};
+    // }
 };
 
 }; // namespace syncspirit::model

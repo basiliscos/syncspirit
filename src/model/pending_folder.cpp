@@ -57,7 +57,6 @@ void pending_folder_t::assign_data(const db::PendingFolder &data) noexcept {
     folder_data_t::assign_fields(f);
     auto &fi = db::get_folder_info(data);
     index = db::get_index_id(fi);
-    max_sequence = db::get_max_sequence(fi);
 }
 
 void pending_folder_t::serialize(db::PendingFolder &data) const noexcept {
@@ -65,7 +64,6 @@ void pending_folder_t::serialize(db::PendingFolder &data) const noexcept {
     folder_data_t::serialize(folder);
     auto &fi = db::get_folder_info(data);
     db::set_index_id(fi, index);
-    db::set_max_sequence(fi, max_sequence);
 }
 
 utils::bytes_t pending_folder_t::serialize() const noexcept {

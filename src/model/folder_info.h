@@ -63,7 +63,6 @@ struct SYNCSPIRIT_API folder_info_t final : presence_t {
     bool operator!=(const folder_info_t &other) const noexcept { return !(*this == other); }
 
     void add_file(file_info_t &file_info) noexcept;
-    void update_max_sequnece(const file_info_t &file_info) noexcept;
 
     void serialize(db::FolderInfo &storage) const noexcept;
     utils::bytes_t serialize() const noexcept;
@@ -73,7 +72,7 @@ struct SYNCSPIRIT_API folder_info_t final : presence_t {
 
     inline device_t *get_device() const noexcept { return device; }
     folder_t *get_folder() const noexcept;
-    inline std::int64_t get_max_sequence() const noexcept { return max_sequence; }
+    inline std::int64_t get_max_sequence() const noexcept { return statistics.max_sequence; }
 
     file_info_t *get_by_path(const utils::path_base_t &path) const noexcept;
     file_info_t *get_by_path(const std::string_view &path) const noexcept;
@@ -111,7 +110,6 @@ struct SYNCSPIRIT_API folder_info_t final : presence_t {
     unsigned char key[data_length];
 
     std::uint64_t index;
-    std::int64_t max_sequence;
     utils::bytes_t introducer_device_key;
     orphaned_files_t orphaned_files;
     seen_dirs_t seen_dirs;

@@ -153,6 +153,16 @@ entity_ptr_t entity_t::create_child(std::string_view name) noexcept {
     return new entity::file_t(std::move(path_ptr), this);
 }
 
+void entity_t::push_stats(const presence_stats_t &diff, presence_t &presence, bool best) noexcept {
+    auto e = this;
+    auto p = &presence;
+    while (e) {
+        p->statistics += diff;
+        e = e->parent;
+        p = p->parent;
+    }
+}
+
 using nc_t = entity_t::name_comparator_t;
 
 bool nc_t::operator()(const entity_ptr_t &lhs, const entity_ptr_t &rhs) const noexcept {

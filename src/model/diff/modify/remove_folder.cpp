@@ -32,7 +32,6 @@ remove_folder_t::remove_folder_t(const model::cluster_t &cluster, model::sequenc
             auto &db_fi = db::get_folder_info(db);
             auto &db_f = db::get_folder(db);
             db::set_index_id(db_fi, fi.get_index());
-            db::set_max_sequence(db_fi, fi.get_max_sequence());
             db::set_id(db_f, folder.get_id());
             db::set_label(db_f, folder.get_label());
             db::set_ignore_permissions(db_f, folder.are_permissions_ignored());

@@ -365,7 +365,7 @@ TEST_CASE("resolver", "[model]") {
             proto::set_sequence(pr_local, folder_local->get_max_sequence() + 1);
             auto file_resolved = file_info_t::create(sequencer->next_uuid(), pr_local, folder_local).value();
             file_resolved->mark_local(true);
-            folder_local->update_max_sequnece(*file_resolved);
+            folder_local->add_file(*file_resolved);
 
             auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
             CHECK(action == A::ignore);
@@ -396,7 +396,7 @@ TEST_CASE("resolver", "[model]") {
             proto::set_sequence(pr_local, folder_local->get_max_sequence() + 1);
             auto file_resolved = file_info_t::create(sequencer->next_uuid(), pr_local, folder_local).value();
             file_resolved->mark_local(true);
-            folder_local->update_max_sequnece(*file_resolved);
+            folder_local->add_file(*file_resolved);
 
             auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
             CHECK(action == A::ignore);

@@ -127,7 +127,7 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     inline const version_t &get_version() const noexcept { return version; }
     file_info_t *get_sibling_file(const device_t *) noexcept;
 
-    inline std::int64_t get_sequence() const noexcept { return sequence; }
+    inline std::int64_t get_sequence() const noexcept { return own_statistics.min_sequence; }
     void set_sequence(std::int64_t value) noexcept;
 
     inline blocks_iterator_t iterate_blocks(std::uint32_t start_index = 0) const noexcept {
@@ -204,6 +204,7 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     template <typename T> auto &access() noexcept;
     template <typename T> auto &access() const noexcept;
 
+    void commit() noexcept;
     void recheck(const folder_info_t &folder_info) noexcept;
 
   private:
@@ -237,7 +238,6 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     utils::path_ptr_t name;
     utils::timestamp_t modification;
     std::uint64_t modified_by;
-    std::int64_t sequence;
     utils::permissions_t permissions;
 
     content_t content;

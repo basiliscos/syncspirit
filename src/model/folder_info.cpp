@@ -110,7 +110,6 @@ folder_t *folder_info_t::get_folder() const noexcept { return static_cast<folder
 void folder_info_t::assign_fields(const db::FolderInfo &fi) noexcept {
     features |= features_t::folder;
     index = db::get_index_id(fi);
-    max_sequence = db::get_max_sequence(fi);
     introducer_device_key = db::get_introducer_device_key(fi);
 }
 
@@ -143,19 +142,11 @@ void folder_info_t::add_file(file_info_t &file_info) noexcept {
     auto filename = path->get_filename();
     parent->get_entity()->get_or_create_child(filename);
     parent->add_child(&file_info, filename);
-
-    update_max_sequnece(file_info);
-}
-
-void folder_info_t::update_max_sequnece(const file_info_t &file_info) noexcept {
-    if (auto seq = file_info.get_sequence(); seq > max_sequence) {
-        max_sequence = seq;
-    }
+    file_info.commit();
 }
 
 void folder_info_t::serialize(db::FolderInfo &storage) const noexcept {
     db::set_index_id(storage, index);
-    db::set_max_sequence(storage, max_sequence);
     db::set_introducer_device_key(storage, introducer_device_key);
 }
 
@@ -168,7 +159,7 @@ utils::bytes_t folder_info_t::serialize() const noexcept {
 void folder_info_t::set_index(std::uint64_t value) noexcept {
     if (value != this->index) {
         index = value;
-        max_sequence = 0;
+        own_statistics = {};
         clear();
     }
 }

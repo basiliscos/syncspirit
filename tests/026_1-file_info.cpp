@@ -35,7 +35,6 @@ TEST_CASE("file-info", "[model]") {
 
     db::FolderInfo db_folder_info;
     db::set_index_id(db_folder_info, 2);
-    db::set_max_sequence(db_folder_info, 3);
     auto folder_info = folder_info_t::create(sequencer->next_uuid(), db_folder_info, my_device, folder).value();
 
     proto::FileInfo pr_fi;
@@ -48,25 +47,6 @@ TEST_CASE("file-info", "[model]") {
     proto::add_counters(proto::get_version(pr_fi), proto::Counter(my_device->device_id().get_uint(), 0));
 
     auto fi = file_info_t::create(sequencer->next_uuid(), pr_fi, folder_info).value();
-#if 0
-    auto map = file_infos_map_t{};
-
-    map.put(fi);
-    CHECK(map.by_name(name) == fi);
-    CHECK(map.by_sequence(proto::get_sequence(pr_fi)) == fi);
-
-    auto [begin, end] = map.range(0, 10);
-    CHECK(std::distance(begin, end) == 1);
-    CHECK(*begin == fi);
-
-    map.remove(fi);
-    fi->set_sequence(10);
-
-    map.put(fi);
-    CHECK(map.by_name(proto::get_name(pr_fi)) == fi);
-    CHECK(map.by_sequence(10) == fi);
-    CHECK(!map.by_sequence(proto::get_sequence(pr_fi)));
-#endif
 
     auto conflict_name = fi->make_conflicting_name(allocator);
     auto cn = std::string(conflict_name.get_full_name());

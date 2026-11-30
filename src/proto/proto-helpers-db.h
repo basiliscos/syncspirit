@@ -471,6 +471,7 @@ inline void set_index_id(FolderInfo &msg, std::uint64_t value) {
     using namespace pp;
     msg["index_id"_f] = value;
 }
+#if 0
 inline std::int64_t get_max_sequence(const FolderInfo &msg) {
     using namespace pp;
     return msg["max_sequence"_f].value_or(0);
@@ -479,6 +480,7 @@ inline void set_max_sequence(FolderInfo &msg, std::int64_t value) {
     using namespace pp;
     msg["max_sequence"_f] = value;
 }
+#endif
 inline utils::bytes_view_t get_introducer_device_key(const FolderInfo &msg) {
     using namespace pp;
     auto &opt = msg["introducer_device_key"_f];

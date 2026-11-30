@@ -106,9 +106,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
                 auto uf_key = utils::bytes_t(key.begin(), key.end());
                 confirmed_pending_folders.emplace(uf_key);
                 auto index_match = uf->get_index() == index_id;
-                auto sequence_match = uf->get_max_sequence() == proto::get_max_sequence(d);
-                bool actual = index_match && sequence_match;
-                if (!actual) {
+                if (!index_match) {
                     removed_pending_folders.emplace(std::move(uf_key));
                 } else {
                     return;
@@ -128,7 +126,6 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
         auto &db_fi = db::get_folder_info(db);
         auto &db_f = db::get_folder(db);
         db::set_index_id(db_fi, proto::get_index_id(d));
-        db::set_max_sequence(db_fi, proto::get_max_sequence(d));
         db::set_id(db_f, proto::get_id(f));
         db::set_label(db_f, label);
         db::set_ignore_permissions(db_f, proto::get_ignore_permissions(f));

@@ -67,7 +67,6 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             db::set_path(db_folder, path);
 
             auto &db_fi = db::get_folder_info(db_pf);
-            db::set_max_sequence(db_fi, 2345);
             db::set_index_id(db_fi, 12);
 
             auto uf = pending_folder_t::create(sequencer->next_uuid(), db_pf, peer_device->device_id()).value();

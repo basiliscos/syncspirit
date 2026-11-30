@@ -89,6 +89,7 @@ auto update_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
             if (prev_seq < new_seq) {
                 prev_file->update(*file);
                 file = std::move(prev_file);
+                file->commit();
                 file->notify_update(custom);
             } else if (prev_seq == new_seq) {
                 LOG_TRACE(log, "update_folder_t, apply(); skipping update for '{}', seq. {}", new_seq, *file);
@@ -96,7 +97,6 @@ auto update_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
         } else {
             folder_info->add_file(*file);
         }
-        folder_info->update_max_sequnece(*file);
         if (folder_info == cache_folder && file->is_dir()) {
             folder_info->get_seen_dirs().erase(file->get_name());
         }

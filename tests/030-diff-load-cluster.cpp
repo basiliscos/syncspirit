@@ -251,7 +251,6 @@ TEST_CASE("loading cluster (folder info)", "[model]") {
     auto fi = folder_info_t::create(sequencer->next_uuid(), db_fi, my_device, folder).value();
     CHECK(fi);
     CHECK(fi->get_index() == 2ul);
-    CHECK(fi->get_max_sequence() == 3ul);
 
     auto target = folder_info_ptr_t();
 
@@ -311,13 +310,13 @@ TEST_CASE("loading cluster (file info + block)", "[model]") {
     auto folder_info = folder_info_t::create(sequencer->next_uuid(), db_folder_info, my_device, folder).value();
     CHECK(folder_info);
     CHECK(folder_info->get_index() == 2ul);
-    CHECK(folder_info->get_max_sequence() == 3ul);
 
     SECTION("single file") {
         proto::FileInfo pr_fi;
         proto::set_name(pr_fi, "a.txt");
         proto::set_size(pr_fi, 55ul);
         proto::set_block_size(pr_fi, 5ul);
+        proto::set_sequence(pr_fi, 5ul);
         auto &version = proto::get_version(pr_fi);
         proto::add_counters(version, proto::Counter(my_device->device_id().get_uint(), 0));
         for (size_t i = 0; i < 11; ++i) {
@@ -349,6 +348,7 @@ TEST_CASE("loading cluster (file info + block)", "[model]") {
             CHECK(target->get_block_size() == 5ul);
             CHECK(target->iterate_blocks().get_total() == 11ul);
             CHECK(target->get_size() == 55ul);
+            folder_info->add_file(*fi);
         }
 
         SECTION("via diff") {
@@ -372,6 +372,7 @@ TEST_CASE("loading cluster (file info + block)", "[model]") {
 
         CHECK(target->get_uuid() == fi->get_uuid());
         CHECK(target->get_name() == fi->get_name());
+        CHECK(folder_info->get_max_sequence() == 5ul);
     }
     SECTION("file + dir") {
         proto::FileInfo pr_dir;

@@ -36,7 +36,6 @@ TEST_CASE("entities & presences", "[model]") {
     {
         db::FolderInfo db_fi;
         db::set_index_id(db_fi, 5ul);
-        db::set_max_sequence(db_fi, sequence);
         folder_info = folder_info_t::create(sequencer->next_uuid(), db_fi, my_device, folder).value();
     }
 

@@ -168,7 +168,6 @@ TEST_CASE("remove peer", "[model]") {
         auto &db_f = db::get_folder(db_pf);
         db::set_id(db_f, "1234");
         auto &db_fi = db::get_folder_info(db_pf);
-        db::set_max_sequence(db_fi, 5);
         db::set_index_id(db_fi, 10);
 
         auto uf = pending_folder_t::create(sequencer->next_uuid(), db_pf, peer_device->device_id()).value();

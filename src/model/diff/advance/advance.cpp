@@ -192,7 +192,7 @@ auto advance_t::apply_impl(apply_controller_t &controller, void *custom) const n
         if (is_dir xor was_dir) {
             parent->reset_normalization();
         }
-        local_folder->update_max_sequnece(*local_file_ptr);
+        local_file_ptr->commit();
     }
 
     LOG_TRACE(log, "advance_t ({}), file: '{}', size: {}, blocks: {}, seq.: {}", stringify(action), *local_file_ptr,
