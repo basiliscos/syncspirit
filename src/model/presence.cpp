@@ -20,18 +20,7 @@ using CP = presence_t::child_comparator_t;
 
 bool CP::operator()(const presence_t *l, const presence_t *r) const {
     auto lf = l->get_features();
-    if (lf & F::missing) {
-        assert(l->entity->best);
-        l = l->entity->best;
-        lf = l->get_features();
-    }
     auto rf = r->get_features();
-    if (rf & F::missing) {
-        assert(r->entity->best);
-        r = r->entity->best;
-        rf = r->get_features();
-    }
-
     auto ld = lf & F::directory;
     auto rd = rf & F::directory;
     if (ld && !rd) {
@@ -46,11 +35,6 @@ bool CP::operator()(const presence_t *l, const presence_t *r) const {
 
 bool CP::operator()(const presence_t *l, const presence_like_t &r) const {
     auto lf = l->get_features();
-    if (lf & F::missing) {
-        assert(l->entity->best);
-        l = l->entity->best;
-        lf = l->get_features();
-    }
     auto ld = lf & F::directory;
     auto rd = r.is_dir;
 
@@ -117,9 +101,7 @@ presence_t *presence_t::get_child(std::string_view name, bool is_dir) noexcept {
         if (p->get_entity()->get_path()->get_filename() == name) {
             auto p_dir = (bool)(p->features & F::directory);
             if (!(p_dir xor is_dir)) {
-                if (!(p->features & F::missing)) {
-                    return p;
-                }
+                return p;
             }
         }
     }

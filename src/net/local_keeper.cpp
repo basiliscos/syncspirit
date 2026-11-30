@@ -469,7 +469,7 @@ void local_keeper_t::handle_rename(fs::payload::file_info_t &change, const model
 
             for (auto c : f->get_children()) {
                 auto features = c->get_features();
-                if (!(features & F::deleted) && !(features & F::missing) && (features & F::local)) {
+                if (!(features & F::deleted) && (features & F::local)) {
                     auto file_info = static_cast<model::file_info_t *>(c);
                     queue.emplace_back(file_info);
                 }
