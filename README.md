@@ -100,6 +100,7 @@ after the core completion.
  - [core, bugfix] more reliable large files download resuming
  - [core, bugfix] avoid ping flood
  - [core, bugfix] allow to use FAT filesystems on non-windows platform
+ - [fltk, bugfix, macos] more correct app quit interception
  - [fltk, ux] select tree node upon focus change via keyboard
 
 ## 0.4.8 (18-Nov-2026)
