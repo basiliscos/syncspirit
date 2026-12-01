@@ -222,7 +222,8 @@ auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t 
     -> outcome::result<void> {
     features = (features & ~LOCAL_FLAGS) | as_flags(db::get_type(source));
     name = path_cache.get_path(db::get_name(source));
-    own_statistics.min_sequence = own_statistics.max_sequence = db::get_sequence(source);
+    statistics.max_sequence = own_statistics.max_sequence =
+        db::get_sequence(source);
     permissions = {db::get_permissions(source), db::get_no_permissions(source)};
     modification = {db::get_modified_s(source), db::get_modified_ns(source)};
     modified_by = db::get_modified_by(source);
@@ -257,7 +258,7 @@ auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t 
 auto file_info_t::fields_update(const proto::FileInfo &source, utils::path_cache_t &path_cache) noexcept
     -> outcome::result<void> {
     name = path_cache.get_path(proto::get_name(source));
-    own_statistics.min_sequence = own_statistics.max_sequence = proto::get_sequence(source);
+    statistics.max_sequence = own_statistics.max_sequence = proto::get_sequence(source);
     features = (features & ~LOCAL_FLAGS) | as_flags(proto::get_type(source));
     permissions = {proto::get_permissions(source), proto::get_no_permissions(source)};
     modification = {proto::get_modified_s(source), proto::get_modified_ns(source)};
@@ -294,13 +295,13 @@ utils::bytes_view_t file_info_t::get_full_id() const noexcept { return {key, dat
 utils::bytes_view_t file_info_t::get_folder_uuid() const noexcept { return utils::bytes_view_t(key, uuid_length); }
 
 void file_info_t::set_sequence(std::int64_t value) noexcept {
-    own_statistics.min_sequence = own_statistics.max_sequence = value;
+    own_statistics.max_sequence = value;
 }
 
 db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
     auto r = db::FileInfo();
     db::set_name(r, name->get_full_name());
-    db::set_sequence(r, own_statistics.min_sequence);
+    db::set_sequence(r, own_statistics.max_sequence);
     db::set_type(r, as_type(features));
     db::set_permissions(r, permissions.value);
     db::set_no_permissions(r, permissions.absent);
@@ -335,7 +336,7 @@ db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
 proto::FileInfo file_info_t::as_proto(bool include_blocks) const noexcept {
     auto r = proto::FileInfo();
     proto::set_name(r, name->get_full_name());
-    proto::set_sequence(r, own_statistics.min_sequence);
+    proto::set_sequence(r, own_statistics.max_sequence);
     proto::set_type(r, as_type(features));
     proto::set_permissions(r, permissions.value);
     proto::set_no_permissions(r, permissions.absent);

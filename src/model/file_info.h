@@ -127,7 +127,7 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     inline const version_t &get_version() const noexcept { return version; }
     file_info_t *get_sibling_file(const device_t *) noexcept;
 
-    inline std::int64_t get_sequence() const noexcept { return own_statistics.min_sequence; }
+    inline std::int64_t get_sequence() const noexcept { return own_statistics.max_sequence; }
     void set_sequence(std::int64_t value) noexcept;
 
     inline blocks_iterator_t iterate_blocks(std::uint32_t start_index = 0) const noexcept {

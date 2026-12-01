@@ -16,6 +16,16 @@ using FT = proto::FileInfoType;
 
 using Catch::Matchers::Matches;
 
+namespace Catch {
+template <> struct StringMaker<presence_stats_t> {
+    static std::string convert(const presence_stats_t &value) {
+        return fmt::format("e: {}/{}, p seq: {} ", value.entities, value.size, value.max_sequence);
+    }
+};
+} // namespace Catch
+
+using ps_t = model::presence_stats_t;
+
 TEST_CASE("entities & best of presences", "[model]") {
     auto local_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
     auto local_device = device_t::create(local_id, "my-device").value();
@@ -108,6 +118,65 @@ TEST_CASE("entities & best of presences", "[model]") {
         local_file->update(*lf_file_2);
         CHECK(file_entity->get_best() == local_file.get());
     }
+}
+
+TEST_CASE("stats", "[model]") {
+    auto local_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto peer_device = device_t::create(peer_id, "peer-device").value();
+
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
+    auto sequencer = make_sequencer(4);
+
+    cluster->get_devices().put(local_device);
+    cluster->get_devices().put(peer_device);
+
+    db::Folder db_folder;
+    db::set_id(db_folder, "1234-5678");
+    db::set_label(db_folder, "my-label");
+    db::set_path(db_folder, "/my/path");
+
+    auto uuid = sequencer->next_uuid();
+    auto folder = folder_t::create(uuid, db_folder).value();
+    folder->assign_cluster(cluster);
+    cluster->get_folders().put(folder);
+
+    db::FolderInfo db_folder_info(2, 3, {});
+    auto local_folder = folder_info_t::create(sequencer->next_uuid(), db_folder_info, local_device, folder).value();
+    auto peer_folder = folder_info_t::create(sequencer->next_uuid(), db_folder_info, peer_device, folder).value();
+    auto sequence = std::int64_t{1};
+
+    auto mk_proto = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
+                        proto::FileInfoType type = proto::FileInfoType::DIRECTORY) -> proto::FileInfo {
+        proto::FileInfo pr;
+        proto::set_name(pr, name);
+        proto::set_sequence(pr, sequence++);
+        proto::set_type(pr, type);
+        auto device_id = device.get_uint();
+        proto::add_counters(proto::get_version(pr), proto::Counter(device_id, 1));
+        return pr;
+    };
+    auto mk_file = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
+                       proto::FileInfoType type = proto::FileInfoType::DIRECTORY) -> model::file_info_ptr_t {
+        proto::FileInfo pr = mk_proto(name, device, folder_info, type);
+        auto f = file_info_t::create(sequencer->next_uuid(), pr, local_folder).value();
+        local_folder->add_file(*f);
+        return f;
+    };
+    auto mk_local_file = [&](std::string_view name,
+                             proto::FileInfoType type = proto::FileInfoType::DIRECTORY) -> model::file_info_ptr_t {
+        return mk_file(name, local_id, *local_folder, type);
+    };
+
+    auto dir_1 = mk_local_file("dir_1");
+    REQUIRE(dir_1->get_stats() == ps_t{{0, 0}, 0, 0, 1});
+    REQUIRE(local_folder->get_stats() == ps_t{{0, 0}, 0, 0, 1});
+
+    auto f_11 = mk_local_file("dir_1/f11");
+    REQUIRE(f_11->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(dir_1->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(local_folder->get_stats() == ps_t{{0, 0}, 0, 0, 2});
 }
 
 int _init() {

@@ -39,7 +39,6 @@ struct presence_stats_t : entity_stats_t {
     std::int32_t cluster_entries = 0;
     std::int32_t local_entries = 0;
     std::int64_t max_sequence = 0;
-    std::int64_t min_sequence = 0;
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
@@ -48,7 +47,6 @@ struct presence_stats_t : entity_stats_t {
         cluster_entries += o.cluster_entries;
         local_entries += o.local_entries;
         max_sequence = std::max(max_sequence, o.max_sequence);
-        min_sequence = std::min(min_sequence, o.min_sequence);
         return *this;
     }
 
@@ -66,7 +64,6 @@ struct presence_stats_t : entity_stats_t {
             cluster_entries - o.cluster_entries,
             local_entries - o.local_entries,
             std::max(max_sequence, o.max_sequence),
-            std::min(min_sequence, o.min_sequence),
         };
     }
     // inline presence_stats_t operator-() const noexcept {
