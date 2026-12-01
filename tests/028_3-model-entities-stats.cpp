@@ -177,6 +177,27 @@ TEST_CASE("stats", "[model]") {
     REQUIRE(f_11->get_stats() == ps_t{{0, 0}, 0, 0, 2});
     REQUIRE(dir_1->get_stats() == ps_t{{0, 0}, 0, 0, 2});
     REQUIRE(local_folder->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+
+    auto dir_2 = mk_local_file("dir_2");
+    REQUIRE(f_11->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(dir_1->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(dir_2->get_stats() == ps_t{{0, 0}, 0, 0, 3});
+    REQUIRE(local_folder->get_stats() == ps_t{{0, 0}, 0, 0, 3});
+
+    auto f_21 = mk_local_file("dir_2/f21");
+    REQUIRE(f_11->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(f_21->get_stats() == ps_t{{0, 0}, 0, 0, 4});
+    REQUIRE(dir_1->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(dir_2->get_stats() == ps_t{{0, 0}, 0, 0, 4});
+    REQUIRE(local_folder->get_stats() == ps_t{{0, 0}, 0, 0, 4});
+
+    auto f_12 = mk_local_file("dir_1/f12");
+    REQUIRE(f_11->get_stats() == ps_t{{0, 0}, 0, 0, 2});
+    REQUIRE(f_12->get_stats() == ps_t{{0, 0}, 0, 0, 5});
+    REQUIRE(f_21->get_stats() == ps_t{{0, 0}, 0, 0, 4});
+    REQUIRE(dir_1->get_stats() == ps_t{{0, 0}, 0, 0, 5});
+    REQUIRE(dir_2->get_stats() == ps_t{{0, 0}, 0, 0, 4});
+    REQUIRE(local_folder->get_stats() == ps_t{{0, 0}, 0, 0, 5});
 }
 
 int _init() {
