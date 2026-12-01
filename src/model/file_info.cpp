@@ -222,8 +222,7 @@ auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t 
     -> outcome::result<void> {
     features = (features & ~LOCAL_FLAGS) | as_flags(db::get_type(source));
     name = path_cache.get_path(db::get_name(source));
-    statistics.max_sequence = own_statistics.max_sequence =
-        db::get_sequence(source);
+    statistics.max_sequence = own_statistics.max_sequence = db::get_sequence(source);
     permissions = {db::get_permissions(source), db::get_no_permissions(source)};
     modification = {db::get_modified_s(source), db::get_modified_ns(source)};
     modified_by = db::get_modified_by(source);
@@ -294,9 +293,7 @@ utils::bytes_view_t file_info_t::get_uuid() const noexcept { return {key + uuid_
 utils::bytes_view_t file_info_t::get_full_id() const noexcept { return {key, data_length}; }
 utils::bytes_view_t file_info_t::get_folder_uuid() const noexcept { return utils::bytes_view_t(key, uuid_length); }
 
-void file_info_t::set_sequence(std::int64_t value) noexcept {
-    own_statistics.max_sequence = value;
-}
+void file_info_t::set_sequence(std::int64_t value) noexcept { own_statistics.max_sequence = value; }
 
 db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
     auto r = db::FileInfo();
