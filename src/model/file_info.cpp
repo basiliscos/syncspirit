@@ -622,7 +622,15 @@ void file_info_t::update(const file_info_t &other) noexcept {
 }
 
 void file_info_t::commit() noexcept {
-    auto delta = statistics - own_statistics;
+    auto local_stats = own_statistics;
+    local_stats.size = get_size();
+    if (is_local() && is_locally_available()) {
+        local_stats.local_entries = 1;
+    }
+    if (!own_statistics.entities) {
+        local_stats.entities = -1;
+    }
+    auto delta = statistics - local_stats;
     assert(entity);
     entity->push_stats(delta, *this, false);
 }

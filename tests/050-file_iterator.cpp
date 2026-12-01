@@ -304,8 +304,10 @@ TEST_CASE("file iterator, single folder", "[model]") {
         proto::set_size(b2, 5);
 
         auto &blocks_map = cluster->get_blocks();
-        blocks_map.put(block_info_t::create(b1).value());
-        blocks_map.put(block_info_t::create(b2).value());
+        auto bi_1 = block_info_t::create(b1).value();
+        auto bi_2 = block_info_t::create(b2).value();
+        blocks_map.put(bi_1);
+        blocks_map.put(bi_2);
 
         SECTION("missing locally") {
             auto pr_fi = proto::FileInfo();
@@ -341,9 +343,6 @@ TEST_CASE("file iterator, single folder", "[model]") {
             auto pr_fi = proto::FileInfo();
             proto::set_name(pr_fi, "a.txt");
             proto::set_sequence(pr_fi, 10);
-            proto::set_size(pr_fi, proto::get_size(b1));
-            proto::set_block_size(pr_fi, proto::get_size(b1));
-            proto::add_blocks(pr_fi, b1);
 
             auto &v = proto::get_version(pr_fi);
             proto::add_counters(v, proto::Counter(1, 1));
@@ -377,9 +376,6 @@ TEST_CASE("file iterator, single folder", "[model]") {
             auto pr_fi = proto::FileInfo();
             proto::set_name(pr_fi, "a.txt");
             proto::set_sequence(pr_fi, 10);
-            proto::set_size(pr_fi, proto::get_size(b1));
-            proto::set_block_size(pr_fi, proto::get_size(b1));
-            proto::add_blocks(pr_fi, b1);
 
             auto &v = proto::get_version(pr_fi);
             proto::add_counters(v, proto::Counter(1, 1));

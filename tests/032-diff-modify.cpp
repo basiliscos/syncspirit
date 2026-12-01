@@ -90,18 +90,14 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             auto pr_file_1 = proto::FileInfo();
             proto::set_name(pr_file_1, "a.txt");
             proto::set_sequence(pr_file_1, 1l);
-            proto::set_size(pr_file_1, 10);
             auto &pr_version = proto::get_version(pr_file_1);
             proto::add_counters(pr_version, proto::Counter(peer_device->device_id().get_uint(), 0));
+            proto::set_size(pr_file_1, 10);
 
-            auto &b1 = proto::add_blocks(pr_file_1);
-            proto::set_size(b1, 5);
-            proto::set_hash(b1, utils::sha256_digest(as_bytes("12345")).value());
+            auto pr_file_2 = pr_file_1;
+            auto b1 = test::append_block(pr_file_1, "12345");
+            auto b2 = test::append_block(pr_file_1, "567890");
             auto bi_1 = block_info_t::create(b1).value();
-
-            auto &b2 = proto::add_blocks(pr_file_1);
-            proto::set_size(b2, 5);
-            proto::set_hash(b2, utils::sha256_digest(as_bytes("567890")).value());
             auto bi_2 = block_info_t::create(b2).value();
 
             auto &blocks = cluster->get_blocks();
@@ -109,13 +105,14 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             blocks.put(bi_2);
 
             auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file_1, fi_peer).value();
-            fi_peer->add_file(*file_peer);
             file_peer->assign_block(bi_1.get(), 0);
             file_peer->assign_block(bi_2.get(), 1);
+            fi_peer->add_file(*file_peer);
 
-            auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file_1, fi_my).value();
+            test::append_block(pr_file_2, "12345");
+            auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file_2, fi_my).value();
+            file_my->assign_block(bi_1.get(), 0);
             fi_my->add_file(*file_my);
-            file_my->assign_block(bi_2.get(), 1);
 
             REQUIRE(builder.unshare_folder(*fi_peer).apply());
             REQUIRE(!folder->get_folder_info(*peer_device));

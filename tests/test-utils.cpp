@@ -196,6 +196,39 @@ utils::bytes_t as_owned_bytes(std::string_view str) {
     return {ptr, ptr + str.size()};
 }
 
+proto::BlockInfo append_block(proto::FileInfo &f, std::string_view data) {
+    auto sz = proto::get_size(f);
+    auto bytes = as_bytes(data);
+    sz += bytes.size();
+    proto::set_size(f, sz);
+    auto block_sz = proto::get_block_size(f);
+    if (!block_sz) {
+        proto::set_block_size(f, sz);
+    }
+    auto block_index = proto::get_blocks_size(f);
+    auto &b = proto::add_blocks(f);
+    proto::set_hash(b, as_bytes("12345"));
+    proto::set_size(b, bytes.size());
+    proto::set_hash(b, utils::sha256_digest(bytes).value());
+    proto::set_offset(b, block_index * block_sz);
+    return b;
+}
+
+SYNCSPIRIT_TEST_API void append_block(proto::FileInfo &f, const proto::BlockInfo &b) {
+    auto sz = proto::get_size(f);
+    auto b_sz = proto::get_size(b);
+    sz += b_sz;
+    proto::set_size(f, sz);
+    auto block_sz = proto::get_block_size(f);
+    if (!block_sz) {
+        proto::set_block_size(f, b_sz);
+    }
+    auto block_index = proto::get_blocks_size(f);
+    auto copy = b;
+    proto::set_offset(copy, block_index * block_sz);
+    proto::add_blocks(f, copy);
+}
+
 bool has_ipv6() noexcept {
     namespace ip = boost::asio::ip;
     namespace sys = boost::system;

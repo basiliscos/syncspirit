@@ -65,6 +65,9 @@ struct SYNCSPIRIT_TEST_API path_guard_t : utils::path_t {
     ~path_guard_t();
 };
 
+SYNCSPIRIT_TEST_API proto::BlockInfo append_block(proto::FileInfo &, std::string_view);
+SYNCSPIRIT_TEST_API void append_block(proto::FileInfo &, const proto::BlockInfo &);
+
 SYNCSPIRIT_TEST_API utils::bytes_view_t as_bytes(std::string_view);
 SYNCSPIRIT_TEST_API utils::bytes_t as_owned_bytes(std::string_view);
 SYNCSPIRIT_TEST_API path_guard_t unique_path();

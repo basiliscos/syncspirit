@@ -54,12 +54,7 @@ TEST_CASE("new file diff", "[model]") {
         }
 
         SECTION("with blocks") {
-            proto::set_size(pr_file, 5ul);
-            proto::set_block_size(pr_file, 5ul);
-
-            auto &b = proto::add_blocks(pr_file);
-            proto::set_hash(b, as_bytes("12345"));
-            proto::set_size(b, 5);
+            auto b = test::append_block(pr_file, "12345");
             auto bi = model::block_info_t::create(b).value();
             blocks_map.put(bi);
 
@@ -71,9 +66,9 @@ TEST_CASE("new file diff", "[model]") {
             SECTION("with same blocks as peer") {
                 proto::set_modified_s(pr_file, 123);
                 auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file, folder_peer).value();
-                folder_peer->add_file(*file_peer);
                 file_peer->assign_block(bi.get(), 0);
                 file_peer->mark_local_available(0);
+                folder_peer->add_file(*file_peer);
                 REQUIRE(builder.remote_copy(*file_peer, *folder_peer).apply());
 
                 file_my = folder_my->get_by_path(path);
