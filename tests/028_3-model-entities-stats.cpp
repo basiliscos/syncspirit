@@ -13,18 +13,25 @@ using namespace syncspirit::test;
 
 using F = model::presence_t::features_t;
 using FT = proto::FileInfoType;
+using es_t = model::entity_stats_t;
+using ps_t = model::presence_stats_t;
 
 using Catch::Matchers::Matches;
 
 namespace Catch {
-template <> struct StringMaker<presence_stats_t> {
+template <> struct StringMaker<es_t> {
+    static std::string convert(const es_t &value) {
+        return fmt::format("e: {}/{}", value.entities, value.size);
+    }
+};
+template <> struct StringMaker<ps_t> {
     static std::string convert(const presence_stats_t &value) {
-        return fmt::format("e: {}/{}, p seq: {} ", value.entities, value.size, value.max_sequence);
+        return fmt::format("p: {}/{}, seq.: {}, cluster: {} ", value.local_size, value.local_entries,
+                           value.max_sequence, value.cluster_entries);
     }
 };
 } // namespace Catch
 
-using ps_t = model::presence_stats_t;
 
 TEST_CASE("entities & best of presences", "[model]") {
     auto local_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
@@ -179,34 +186,69 @@ TEST_CASE("stats", "[model]") {
 
     SECTION("solo presence") {
         auto dir_1 = mk_local_file("dir_1");
-        REQUIRE(dir_1->get_stats() == ps_t{{0, 1}, 0, 0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{{0, 1}, 0, 0, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
         auto f_11 = mk_local_file("dir_1/f11");
-        REQUIRE(f_11->get_stats() == ps_t{{0, 1}, 0, 0, 2});
-        REQUIRE(dir_1->get_stats() == ps_t{{0, 2}, 0, 0, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{{0, 2}, 0, 0, 2});
+        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 2, 2, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 2, 2, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 2});
 
         auto dir_2 = mk_local_file("dir_2");
-        REQUIRE(f_11->get_stats() == ps_t{{0, 1}, 0, 0, 2});
-        REQUIRE(dir_1->get_stats() == ps_t{{0, 2}, 0, 0, 2});
-        REQUIRE(dir_2->get_stats() == ps_t{{0, 1}, 0, 0, 3});
-        REQUIRE(local_folder->get_stats() == ps_t{{0, 3}, 0, 0, 3});
+        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 2, 2, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 2});
+        REQUIRE(dir_2->get_stats() == ps_t{0, 1, 3, 0});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 3, 3, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 3});
 
         auto f_21 = mk_local_file("dir_2/f21");
-        REQUIRE(f_11->get_stats() == ps_t{{0, 1}, 0, 0, 2});
-        REQUIRE(f_21->get_stats() == ps_t{{0, 1}, 0, 0, 4});
-        REQUIRE(dir_1->get_stats() == ps_t{{0, 2}, 0, 0, 2});
-        REQUIRE(dir_2->get_stats() == ps_t{{0, 2}, 0, 0, 4});
-        REQUIRE(local_folder->get_stats() == ps_t{{0, 4}, 0, 0, 4});
+        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(f_21->get_stats() == ps_t{0, 1, 4, 0});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 2, 2, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 2});
+        REQUIRE(dir_2->get_stats() == ps_t{0, 2, 4, 0});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 4, 4, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 4});
 
         auto f_12 = mk_local_file("dir_1/f12");
-        REQUIRE(f_11->get_stats() == ps_t{{0, 1}, 0, 0, 2});
-        REQUIRE(f_12->get_stats() == ps_t{{0, 1}, 0, 0, 5});
-        REQUIRE(f_21->get_stats() == ps_t{{0, 1}, 0, 0, 4});
-        REQUIRE(dir_1->get_stats() == ps_t{{0, 3}, 0, 0, 5});
-        REQUIRE(dir_2->get_stats() == ps_t{{0, 2}, 0, 0, 4});
-        REQUIRE(local_folder->get_stats() == ps_t{{0, 5}, 0, 0, 5});
+        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(f_12->get_stats() == ps_t{0, 1, 5, 0});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(f_21->get_stats() == ps_t{0, 1, 4, 0});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 3, 5, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 3});
+        REQUIRE(dir_2->get_stats() == ps_t{0, 2, 4, 0});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 5, 5, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 5});
+
+        f_12->set_sequence(sequence++);
+        f_12->commit();
+        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(f_12->get_stats() == ps_t{0, 1, 6, 0});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(f_21->get_stats() == ps_t{0, 1, 4, 0});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 3, 6, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 3});
+        REQUIRE(dir_2->get_stats() == ps_t{0, 2, 4, 0});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 5, 6, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 5});
     }
 }
 

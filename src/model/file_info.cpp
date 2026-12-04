@@ -8,6 +8,7 @@
 #include "db/prefix.h"
 #include "misc/error_code.h"
 #include "misc/file_iterator.h"
+#include "misc/resolver.h"
 #include "proto/proto-helpers.h"
 #include "utils/bytes_comparator.hpp"
 #include "utils/path_view.hpp"
@@ -622,17 +623,54 @@ void file_info_t::update(const file_info_t &other) noexcept {
 }
 
 void file_info_t::commit() noexcept {
-    auto local_stats = own_statistics;
-    local_stats.size = get_size();
-    if (is_local() && is_locally_available()) {
-        local_stats.local_entries = 1;
-    }
-    if (!own_statistics.entities) {
-        local_stats.entities = -1;
-    }
-    auto delta = statistics - local_stats;
+    auto buffer = std::array<std::byte, 512>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    auto outdated = entity_t::outdated_devices_t(allocator);
     assert(entity);
-    entity->push_stats(delta, *this, false);
+
+    auto sz = get_size();
+    auto sz_diff = sz - statistics.local_size;
+
+    auto new_entity = entity->statistics.entities == 0;
+    auto new_presence = statistics.local_entries == 0;
+
+    auto best = (file_info_t*)(this);
+    auto prev_devices = std::uint64_t{0};
+    auto prev_best = entity->get_best();
+
+    // pass 1: find best
+    static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true, true);
+
+    auto& presences = entity->get_presences();
+    for (auto& p : presences) {
+        auto candidate = static_cast<file_info_t*>(p.get());
+        auto r = model::compare(*best, *candidate, default_comparator);
+        if (r < 0) {
+            best = candidate;
+        }
+    }
+
+    auto& best_version = best->get_version();
+    auto entity_diff = std::int64_t{0};
+    auto new_best = false;
+    //  pass 2: dec previously best
+    if (prev_best && !best_version.identical_to(prev_best->get_version())) {
+        entity_diff = sz - prev_best->get_size() ;
+        new_best = true;
+        for (auto& p : presences) {
+            auto device = p->get_device();
+            auto f = static_cast<file_info_t*>(p.get());
+            if (!f->get_version().identical_to(best_version)) {
+                outdated.push_back(f->get_device());
+            }
+        }
+    }
+
+    auto delta = file_diff_t {
+        sz, sz_diff, own_statistics.max_sequence, new_entity, new_presence, new_best
+    };
+    entity->push_stats(delta, *this, outdated);
 }
 
 utils::poly_path_view_t file_info_t::make_conflicting_name(const utils::allocator_t &allocator) const noexcept {

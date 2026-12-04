@@ -8,68 +8,48 @@
 
 namespace syncspirit::model {
 
+struct file_diff_t {
+    std::int64_t entity_diff = 0;
+    std::int64_t presence_diff = 0;
+    std::int64_t max_sequence = 0;
+    bool entity_new = false;
+    bool presence_new = false;
+    bool best = false;
+};
+
 struct entity_stats_t {
     std::int64_t size = 0;
     std::int32_t entities = 0;
 
     bool operator==(const entity_stats_t &) const noexcept = default;
 
-    inline entity_stats_t &operator+=(const entity_stats_t &o) noexcept {
-        size += o.size;
-        entities += o.entities;
-        return *this;
+    inline void apply(const file_diff_t& diff) noexcept {
+        size += diff.entity_diff;
+        if (diff.entity_new) {
+            ++entities;
+        }
     }
-
-    inline entity_stats_t &operator-=(const entity_stats_t &o) noexcept {
-        size -= o.size;
-        entities -= o.entities;
-        return *this;
-    }
-
-    inline entity_stats_t operator-(const entity_stats_t &o) const noexcept {
-        return {
-            size - o.size,
-            entities - o.entities,
-        };
-    }
-    inline entity_stats_t operator-() const noexcept { return {-size, -entities}; }
 };
 
-struct presence_stats_t : entity_stats_t {
-    std::int32_t cluster_entries = 0;
+struct presence_stats_t {
+    std::int64_t local_size = 0;
     std::int32_t local_entries = 0;
     std::int64_t max_sequence = 0;
+    std::int32_t cluster_entries = 0;
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
-    inline presence_stats_t &operator+=(const presence_stats_t &o) noexcept {
-        static_cast<entity_stats_t &>(*this) += o;
-        cluster_entries += o.cluster_entries;
-        local_entries += o.local_entries;
-        max_sequence = std::max(max_sequence, o.max_sequence);
-        return *this;
+    inline void apply(const file_diff_t& diff) noexcept {
+        local_size += diff.presence_diff;
+        max_sequence = std::max(max_sequence, diff.max_sequence);
+        if (diff.best) {
+            ++cluster_entries;
+        }
+        if (diff.presence_new) {
+            ++local_entries;
+        }
     }
-
-    // inline presence_stats_t &operator-=(const presence_stats_t &o) noexcept {
-    //     static_cast<entity_stats_t &>(*this) += o;
-    //     cluster_entries -= o.cluster_entries;
-    //     local_entries -= o.local_entries;
-    //     return *this;
-    // }
-
-    inline presence_stats_t operator-(const presence_stats_t &o) const noexcept {
-        auto &self = static_cast<const entity_stats_t &>(*this);
-        return {
-            {self - o},
-            cluster_entries - o.cluster_entries,
-            local_entries - o.local_entries,
-            std::max(max_sequence, o.max_sequence),
-        };
-    }
-    // inline presence_stats_t operator-() const noexcept {
-    //     auto &self = static_cast<const entity_stats_t &>(*this);
-    //     return {-self, -cluster_entries, -local_entries};
-    // }
 };
+
 
 }; // namespace syncspirit::model

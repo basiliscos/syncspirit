@@ -36,6 +36,7 @@ void entity_t::clear_children() noexcept {
 }
 
 void entity_t::forget_parent() noexcept { parent = nullptr; }
+
 void entity_t::set_parent(entity_t *value) noexcept {
     parent = value;
     for (auto presence : presences) {
@@ -153,11 +154,17 @@ entity_ptr_t entity_t::create_child(std::string_view name) noexcept {
     return new entity::file_t(std::move(path_ptr), this);
 }
 
-void entity_t::push_stats(const presence_stats_t &diff, presence_t &presence, bool best) noexcept {
+void entity_t::push_stats(const file_diff_t& diff, presence_t &presence, const outdated_devices_t& outdated) noexcept {
     auto e = this;
     auto p = &presence;
     while (e) {
-        p->statistics += diff;
+        e->statistics.apply(diff);
+        auto& presences = e->get_presences();
+        for (auto device : outdated) {
+            auto p = e->get_presence(device);
+            p->statistics.cluster_entries--;
+        }
+        p->statistics.apply(diff);
         e = e->parent;
         p = p->parent;
     }
