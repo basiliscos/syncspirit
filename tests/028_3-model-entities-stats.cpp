@@ -20,9 +20,7 @@ using Catch::Matchers::Matches;
 
 namespace Catch {
 template <> struct StringMaker<es_t> {
-    static std::string convert(const es_t &value) {
-        return fmt::format("e: {}/{}", value.entities, value.size);
-    }
+    static std::string convert(const es_t &value) { return fmt::format("e: {}/{}", value.entities, value.size); }
 };
 template <> struct StringMaker<ps_t> {
     static std::string convert(const presence_stats_t &value) {
@@ -31,7 +29,6 @@ template <> struct StringMaker<ps_t> {
     }
 };
 } // namespace Catch
-
 
 TEST_CASE("entities & best of presences", "[model]") {
     auto local_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
@@ -139,6 +136,8 @@ TEST_CASE("stats", "[model]") {
     cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
+    auto &blocks_map = cluster->get_blocks();
+
     db::Folder db_folder;
     db::set_id(db_folder, "1234-5678");
     db::set_label(db_folder, "my-label");
@@ -161,94 +160,101 @@ TEST_CASE("stats", "[model]") {
         proto::set_sequence(pr, sequence++);
         proto::set_type(pr, type);
         if (size) {
-            proto::set_size(pr, size);
-            proto::set_block_size(pr, size);
-            auto data = std::vector<unsigned char>(1, size);
-            auto &b = proto::add_blocks(pr);
-            proto::set_size(b, size);
-            proto::set_hash(b, utils::bytes_view_t(data));
+            auto data = std::string(size, 'x');
+            auto b = test::append_block(pr, data);
+            auto bi = model::block_info_t::create(b).value();
+            blocks_map.put(bi);
         }
         auto device_id = device.get_uint();
         proto::add_counters(proto::get_version(pr), proto::Counter(device_id, 1));
         return pr;
     };
     auto mk_file = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
-                       std::int64_t size = 0, FT type = FT::DIRECTORY) -> model::file_info_ptr_t {
+                       std::int64_t size = 0, FT type = FT::DIRECTORY, bool add = true) -> model::file_info_ptr_t {
         proto::FileInfo pr = mk_proto(name, device, folder_info, size, type);
         auto f = file_info_t::create(sequencer->next_uuid(), pr, local_folder).value();
-        local_folder->add_file(*f);
+        if (size) {
+            auto &b = proto::get_blocks(pr, 0);
+            auto h = proto::get_hash(b);
+            auto bi = blocks_map.by_hash(h);
+            f->assign_block(bi.get(), 0);
+        }
+        if (add) {
+            local_folder->add_file(*f);
+        }
         return f;
     };
-    auto mk_local_file = [&](std::string_view name, std::int64_t size = 0,
-                             FT type = FT::DIRECTORY) -> model::file_info_ptr_t {
-        return mk_file(name, local_id, *local_folder, size, type);
+    auto mk_local_file = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY,
+                             bool add = true) -> model::file_info_ptr_t {
+        return mk_file(name, local_id, *local_folder, size, type, add);
     };
 
     SECTION("solo presence") {
         auto dir_1 = mk_local_file("dir_1");
-        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 0});
+        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1});
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 0});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1});
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
-        auto f_11 = mk_local_file("dir_1/f11");
-        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
-        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{0, 2, 2, 0});
-        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 2, 2, 0});
-        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 2});
+        auto f_11 = mk_local_file("dir_1/f11", 100, FT::FILE);
+        REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{100, 2, 2, 2});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
 
         auto dir_2 = mk_local_file("dir_2");
-        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
-        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{0, 2, 2, 0});
-        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 2});
-        REQUIRE(dir_2->get_stats() == ps_t{0, 1, 3, 0});
+        REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
+        REQUIRE(dir_2->get_stats() == ps_t{0, 1, 3, 1});
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 3, 3, 0});
-        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 3});
+        REQUIRE(local_folder->get_stats() == ps_t{100, 3, 3, 3});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 3});
 
-        auto f_21 = mk_local_file("dir_2/f21");
-        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
-        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(f_21->get_stats() == ps_t{0, 1, 4, 0});
-        REQUIRE(f_21->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{0, 2, 2, 0});
-        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 2});
-        REQUIRE(dir_2->get_stats() == ps_t{0, 2, 4, 0});
-        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 4, 4, 0});
-        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 4});
+        auto f_21 = mk_local_file("dir_2/f21", 10, FT::FILE);
+        REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(f_21->get_stats() == ps_t{10, 1, 4, 1});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
+        REQUIRE(dir_2->get_stats() == ps_t{10, 2, 4, 2});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{110, 4, 4, 4});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{110, 4});
 
-        auto f_12 = mk_local_file("dir_1/f12");
-        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
-        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(f_12->get_stats() == ps_t{0, 1, 5, 0});
-        REQUIRE(f_12->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(f_21->get_stats() == ps_t{0, 1, 4, 0});
-        REQUIRE(f_21->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{0, 3, 5, 0});
-        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 3});
-        REQUIRE(dir_2->get_stats() == ps_t{0, 2, 4, 0});
-        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 5, 5, 0});
-        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 5});
+        auto f_12 = mk_local_file("dir_1/f12", 40, FT::FILE);
+        REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(f_12->get_stats() == ps_t{40, 1, 5, 1});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{40, 1});
+        REQUIRE(f_21->get_stats() == ps_t{10, 1, 4, 1});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{140, 3, 5, 3});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{140, 3});
+        REQUIRE(dir_2->get_stats() == ps_t{10, 2, 4, 2});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{150, 5, 5, 5});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{150, 5});
 
-        f_12->set_sequence(sequence++);
+        auto f_12_new = mk_local_file("dir_1/f12", 30, FT::FILE, false);
+        f_12->update(*f_12_new);
         f_12->commit();
-        REQUIRE(f_11->get_stats() == ps_t{0, 1, 2, 0});
-        REQUIRE(f_11->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(f_12->get_stats() == ps_t{0, 1, 6, 0});
-        REQUIRE(f_12->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(f_21->get_stats() == ps_t{0, 1, 4, 0});
-        REQUIRE(f_21->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{0, 3, 6, 0});
-        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 3});
-        REQUIRE(dir_2->get_stats() == ps_t{0, 2, 4, 0});
-        REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 5, 6, 0});
-        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 5});
+        REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(f_12->get_stats() == ps_t{30, 1, 6, 1});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{30, 1});
+        REQUIRE(f_21->get_stats() == ps_t{10, 1, 4, 1});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{130, 3, 6, 3});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{130, 3});
+        REQUIRE(dir_2->get_stats() == ps_t{10, 2, 4, 2});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{140, 5, 6, 5});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{140, 5});
     }
 }
 

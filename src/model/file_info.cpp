@@ -558,7 +558,7 @@ void file_info_t::update(const file_info_t &other) noexcept {
     modification = other.modification;
     modified_by = other.modified_by;
     version = other.version;
-    statistics = own_statistics; // keeps prev stats util commit
+    // statistics = own_statistics; // keeps prev stats util commit
     own_statistics = other.own_statistics;
     if (prev_symlink && new_symlink) {
         content.non_file.symlink_target = other.content.non_file.symlink_target;
@@ -635,41 +635,43 @@ void file_info_t::commit() noexcept {
     auto new_entity = entity->statistics.entities == 0;
     auto new_presence = statistics.local_entries == 0;
 
-    auto best = (file_info_t*)(this);
+    auto best = (file_info_t *)(this);
     auto prev_devices = std::uint64_t{0};
     auto prev_best = entity->get_best();
 
     // pass 1: find best
     static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true, true);
 
-    auto& presences = entity->get_presences();
-    for (auto& p : presences) {
-        auto candidate = static_cast<file_info_t*>(p.get());
+    auto &presences = entity->get_presences();
+    for (auto &p : presences) {
+        auto candidate = static_cast<file_info_t *>(p.get());
         auto r = model::compare(*best, *candidate, default_comparator);
         if (r < 0) {
             best = candidate;
         }
     }
 
-    auto& best_version = best->get_version();
+    auto &best_version = best->get_version();
     auto entity_diff = std::int64_t{0};
-    auto new_best = false;
+    auto new_best = presences.size() == 1;
     //  pass 2: dec previously best
     if (prev_best && !best_version.identical_to(prev_best->get_version())) {
-        entity_diff = sz - prev_best->get_size() ;
+        entity_diff = sz - prev_best->get_size();
         new_best = true;
-        for (auto& p : presences) {
+        for (auto &p : presences) {
             auto device = p->get_device();
-            auto f = static_cast<file_info_t*>(p.get());
+            auto f = static_cast<file_info_t *>(p.get());
             if (!f->get_version().identical_to(best_version)) {
                 outdated.push_back(f->get_device());
             }
         }
     }
+    if (new_best && !new_presence) {
+        outdated.push_back(device);
+    }
 
-    auto delta = file_diff_t {
-        sz, sz_diff, own_statistics.max_sequence, new_entity, new_presence, new_best
-    };
+    auto delta =
+        file_diff_t{new_best ? sz_diff : 0, sz_diff, own_statistics.max_sequence, new_entity, new_presence, new_best};
     entity->push_stats(delta, *this, outdated);
 }
 

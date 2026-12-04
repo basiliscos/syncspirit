@@ -154,12 +154,12 @@ entity_ptr_t entity_t::create_child(std::string_view name) noexcept {
     return new entity::file_t(std::move(path_ptr), this);
 }
 
-void entity_t::push_stats(const file_diff_t& diff, presence_t &presence, const outdated_devices_t& outdated) noexcept {
+void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const outdated_devices_t &outdated) noexcept {
     auto e = this;
     auto p = &presence;
     while (e) {
         e->statistics.apply(diff);
-        auto& presences = e->get_presences();
+        auto &presences = e->get_presences();
         for (auto device : outdated) {
             auto p = e->get_presence(device);
             p->statistics.cluster_entries--;

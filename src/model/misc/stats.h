@@ -23,7 +23,7 @@ struct entity_stats_t {
 
     bool operator==(const entity_stats_t &) const noexcept = default;
 
-    inline void apply(const file_diff_t& diff) noexcept {
+    inline void apply(const file_diff_t &diff) noexcept {
         size += diff.entity_diff;
         if (diff.entity_new) {
             ++entities;
@@ -39,7 +39,7 @@ struct presence_stats_t {
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
-    inline void apply(const file_diff_t& diff) noexcept {
+    inline void apply(const file_diff_t &diff) noexcept {
         local_size += diff.presence_diff;
         max_sequence = std::max(max_sequence, diff.max_sequence);
         if (diff.best) {
@@ -50,6 +50,5 @@ struct presence_stats_t {
         }
     }
 };
-
 
 }; // namespace syncspirit::model
