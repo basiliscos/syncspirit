@@ -24,8 +24,8 @@ template <> struct StringMaker<es_t> {
 };
 template <> struct StringMaker<ps_t> {
     static std::string convert(const presence_stats_t &value) {
-        return fmt::format("p: {}/{}, seq.: {}, cluster: {} ", value.local_size, value.local_entries,
-                           value.max_sequence, value.cluster_entries);
+        return fmt::format("p: {}/{}, seq.: {}, cluster: {} ", value.size, value.entries, value.max_sequence,
+                           value.cluster_entries);
     }
 };
 } // namespace Catch
@@ -189,7 +189,7 @@ TEST_CASE("stats", "[model]") {
         return mk_file(name, local_id, *local_folder, size, type, add);
     };
 
-    SECTION("solo presence") {
+    SECTION("local device") {
         auto dir_1 = mk_local_file("dir_1");
         REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1});
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});

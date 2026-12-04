@@ -630,10 +630,10 @@ void file_info_t::commit() noexcept {
     assert(entity);
 
     auto sz = get_size();
-    auto sz_diff = sz - statistics.local_size;
+    auto sz_diff = sz - statistics.size;
 
     auto new_entity = entity->statistics.entities == 0;
-    auto new_presence = statistics.local_entries == 0;
+    auto new_presence = statistics.entries == 0;
 
     auto best_p = (file_info_t *)(this);
     auto prev_devices = std::uint64_t{0};

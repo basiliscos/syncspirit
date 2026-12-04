@@ -32,21 +32,21 @@ struct entity_stats_t {
 };
 
 struct presence_stats_t {
-    std::int64_t local_size = 0;
-    std::int32_t local_entries = 0;
+    std::int64_t size = 0;
+    std::int32_t entries = 0;
     std::int64_t max_sequence = 0;
     std::int32_t cluster_entries = 0;
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
     inline void apply(const file_diff_t &diff) noexcept {
-        local_size += diff.presence_diff;
+        size += diff.presence_diff;
         max_sequence = std::max(max_sequence, diff.max_sequence);
         if (diff.best) {
             ++cluster_entries;
         }
         if (diff.presence_new) {
-            ++local_entries;
+            ++entries;
         }
     }
 };
