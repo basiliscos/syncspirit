@@ -578,11 +578,9 @@ struct base_table_t : syncspirit::fltk::static_table_t {
             auto &p = get_presence();
             auto &stats = p.get_stats();
             auto max_sequence = p.get_max_sequence();
-#if 0
-            entries_cell->update(fmt::format("{}", stats.entities));
+            entries_cell->update(fmt::format("{}", stats.entries));
             entries_size_cell->update(get_file_size(stats.size));
             max_sequence_cell->update(fmt::format("{}", max_sequence));
-#endif
         }
     }
 

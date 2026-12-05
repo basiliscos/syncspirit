@@ -153,9 +153,6 @@ void file_table_t::refresh() {
     auto modified_s = file_info.get_modification().seconds;
     auto modified_date = model::pt::from_time_t(modified_s);
     auto version = file_info.get_version();
-#if 0
-    auto &stats = presence->get_stats();
-#endif
 
     name_cell->update(file_info.get_name()->get_full_name());
     device_cell->update(fmt::format("{} ({})", device->get_name(), device->device_id().get_short()));
@@ -198,6 +195,8 @@ void file_table_t::refresh() {
         insert_row("modification", new static_string_provider_t(std::move(label)), 5 + i);
     }
     auto blocks_count = file_info.iterate_blocks().get_total();
+    auto &presence_stats = file_info.get_stats();
+    auto &entity_stats = file_info.get_entity()->get_stats();
 
     block_size_cell->update(std::to_string(file_info.get_block_size()));
     blocks_cell->update(std::to_string(blocks_count));
@@ -205,14 +204,13 @@ void file_table_t::refresh() {
     modified_s_cell->update(fmt::format("{}", modified_s));
     modified_ns_cell->update(fmt::format("{}", file_info.get_modification().ns));
     symlink_target_cell->update(file_info.get_link_target());
-    entries_cell->update(fmt::format("{}", 0));
-    entries_size_cell->update(get_file_size(file_info.get_size()));
-    auto entries_stats = fmt::format("{}/{}/{}", 0, 0, 0);
+    auto entries_stats =
+        fmt::format("{}/{}/{}", presence_stats.cluster_entries, entity_stats.entities, presence_stats.entries);
     local_entries_cell->update(entries_stats);
-#if 0
-    entries_cell->update(fmt::format("{}", stats.entities));
-    entries_size_cell->update(get_file_size(stats.size));
+    entries_cell->update(fmt::format("{}", entity_stats.entities));
+    entries_size_cell->update(get_file_size(entity_stats.size));
 
+#if 0
     auto entries_stats = fmt::format("{}/{}/{}", stats.cluster_entries, stats.entities, stats.local_entries);
     local_entries_cell->update(entries_stats);
 #endif
