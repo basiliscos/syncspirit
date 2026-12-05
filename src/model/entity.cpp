@@ -4,7 +4,6 @@
 #include "entity.h"
 #include "presence.h"
 #include "folder.h"
-#include "misc/resolver.h"
 #include "cluster.h"
 #include "utils/path_view.hpp"
 #include "entity/file.h"
@@ -47,7 +46,6 @@ void entity_t::set_parent(entity_t *value) noexcept {
 void entity_t::add_presense(presence_t &item) noexcept {
     assert(std::find(presences.begin(), presences.end(), &item) == presences.end());
     presences.push_back(&item);
-    reset_best();
 }
 
 void entity_t::remove_presense(presence_t &item) noexcept {
@@ -55,7 +53,6 @@ void entity_t::remove_presense(presence_t &item) noexcept {
     assert(it != presences.end());
     item.forget_entity();
     presences.erase(it);
-    reset_best();
 }
 
 presence_t *entity_t::get_presence(const model::device_t *device) noexcept {
@@ -75,42 +72,8 @@ void entity_t::add_child(entity_t &child) noexcept {
     child.set_parent(this);
 }
 
-void entity_t::reset_best(file_info_t *candidate) noexcept {
-    if (candidate == best) {
-        return;
-    }
-    if (!best) {
-        best = candidate;
-    } else {
-        if (candidate) {
-            auto r = model::compare(*best, *candidate, default_comparator);
-            if (r < 0) {
-                best = candidate;
-            }
-        } else {
-            best = candidate;
-        }
-    }
-}
-
-file_info_t *entity_t::get_best() noexcept {
-    if (!best && presences.size()) {
-        auto it = presences.begin();
-        auto p = it++->get();
-        auto ok = p->get_features() & (F::file | F::directory | F::symblink);
-        if (ok) {
-            auto candidate = static_cast<file_info_t *>(p);
-            while (it != presences.end()) {
-                auto other = static_cast<file_info_t *>(it++->get());
-                auto r = model::compare(*candidate, *other, default_comparator);
-                if (r < 0) {
-                    candidate = other;
-                }
-            }
-            best = candidate;
-        }
-    }
-    return best;
+bool entity_t::is_best(const file_info_t &file) noexcept {
+    return best->get_version().identical_to(file.get_version());
 }
 
 auto entity_t::get_presences() const noexcept -> const presences_t & { return presences; }
@@ -150,12 +113,17 @@ entity_ptr_t entity_t::create_child(std::string_view name) noexcept {
     return new entity::file_t(std::move(path_ptr), this);
 }
 
-void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const outdated_devices_t &outdated) noexcept {
+void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const changed_devices_t &outdated,
+                          const changed_devices_t &updated) noexcept {
     auto e = this;
     auto p = &presence;
     while (e) {
         e->statistics.apply(diff);
         auto &presences = e->get_presences();
+        for (auto device : updated) {
+            auto p = e->get_presence(device);
+            p->statistics.cluster_entries++;
+        }
         for (auto device : outdated) {
             auto p = e->get_presence(device);
             p->statistics.cluster_entries--;

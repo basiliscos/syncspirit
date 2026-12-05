@@ -617,16 +617,12 @@ void file_info_t::update(const file_info_t &other) noexcept {
         }
     }
     features = (other.features & ~LOCAL_FLAGS) | (features & LOCAL_FLAGS);
-    if (entity) {
-        entity->reset_best(this);
-    }
 }
 
 void file_info_t::commit() noexcept {
     auto buffer = std::array<std::byte, 512>();
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
-    auto outdated = entity_t::outdated_devices_t(allocator);
     assert(entity);
 
     auto sz = get_size();
@@ -655,6 +651,7 @@ void file_info_t::commit() noexcept {
     auto entity_diff = std::int64_t{0};
     auto local_best = presences.size() == 1 && new_presence;
     //  pass 2: dec previously best
+    auto outdated = entity_t::changed_devices_t(allocator);
     if (prev_best && !best_version.identical_to(prev_best->get_version())) {
         entity_diff = sz - prev_best->get_size();
         local_best = true;
@@ -675,7 +672,59 @@ void file_info_t::commit() noexcept {
                              .entity_new = new_entity,
                              .presence_new = new_presence,
                              .entity_best = local_best};
-    entity->push_stats(delta, *this, outdated);
+
+    auto updated = entity_t::changed_devices_t(allocator);
+    entity->push_stats(delta, *this, outdated, updated);
+}
+
+void file_info_t::commit_removal() noexcept {
+    auto buffer = std::array<std::byte, 512>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    assert(entity);
+
+    auto sz = get_size();
+    static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true, true);
+    auto new_best = (file_info_t *)(nullptr);
+    auto &presences = entity->get_presences();
+    for (auto &p : presences) {
+        if (p != this) {
+            auto candidate = static_cast<file_info_t *>(p.get());
+            if (!new_best) {
+                new_best = candidate;
+            } else {
+                auto r = model::compare(*new_best, *candidate, default_comparator);
+                if (r < 0) {
+                    new_best = candidate;
+                }
+            }
+        }
+    }
+
+    auto outdated = entity_t::changed_devices_t(allocator);
+    outdated.push_back(device);
+    auto updated = entity_t::changed_devices_t(allocator);
+    auto best_changed = new_best && entity->is_best(*this) && !new_best->get_version().identical_to(version);
+    if (best_changed) {
+        for (auto &p : presences) {
+            if (p != this) {
+                auto device = p->get_device();
+                auto f = static_cast<file_info_t *>(p.get());
+                if (f->get_version().identical_to(new_best->get_version())) {
+                    updated.push_back(f->get_device());
+                }
+            }
+        }
+    }
+
+    auto delta = file_diff_t{.entity_diff = best_changed ? -sz : 0,
+                             .presence_diff = -sz,
+                             .max_sequence = own_statistics.max_sequence,
+                             .best_presence = new_best,
+                             .entity_new = false,
+                             .presence_new = false,
+                             .entity_best = true};
+    entity->push_stats(delta, *this, outdated, updated);
 }
 
 utils::poly_path_view_t file_info_t::make_conflicting_name(const utils::allocator_t &allocator) const noexcept {

@@ -212,6 +212,7 @@ void folder_info_t::clear() noexcept {
 void folder_info_t::forget_file(const utils::path_base_t &path) noexcept {
     auto it = file_cache.find(&path);
     assert(it != file_cache.end());
+    it->second->commit_removal();
     file_cache.erase(it);
 }
 

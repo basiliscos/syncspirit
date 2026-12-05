@@ -62,14 +62,15 @@ TEST_CASE("entities & best of presences", "[model]") {
         proto::FileInfo pr;
         proto::set_name(pr, name);
         proto::set_sequence(pr, ++sequence);
-        auto device_id = device.get_uint();
+        // auto device_id = device.get_uint();
+        auto device_id = local_id.get_uint();
         proto::add_counters(proto::get_version(pr), proto::Counter(device_id, value));
         return pr;
     };
     auto mk_file = [&](const device_id_t &device, model::folder_info_t &folder_info, std::string_view name = "a.bin",
                        std::uint64_t value = 10) -> model::file_info_ptr_t {
         proto::FileInfo pr = mk_proto(device, folder_info, name, value);
-        return file_info_t::create(sequencer->next_uuid(), pr, local_folder).value();
+        return file_info_t::create(sequencer->next_uuid(), pr, &folder_info).value();
     };
 
     SECTION("empty folder-info") {
@@ -95,7 +96,7 @@ TEST_CASE("entities & best of presences", "[model]") {
         CHECK(file_entity->get_best() == local_file.get());
     }
     SECTION("better peer file") {
-        auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 11);
+        auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
         CHECK(file_entity->get_best() == peer_file.get());
 
@@ -104,14 +105,13 @@ TEST_CASE("entities & best of presences", "[model]") {
             CHECK(file_entity->get_best() == local_file.get());
 
             // add again
-            auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 12);
+            auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 12);
             peer_folder->add_file(*peer_file);
             CHECK(file_entity->get_best() == peer_file.get());
         }
     }
-
     SECTION("updated local") {
-        auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 11);
+        auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
         REQUIRE(file_entity->get_best() == peer_file.get());
 
@@ -120,6 +120,7 @@ TEST_CASE("entities & best of presences", "[model]") {
         assign(uuid, local_file->get_uuid());
         auto lf_file_2 = file_info_t::create(uuid, lf_proto_2, local_folder).value();
         local_file->update(*lf_file_2);
+        local_file->commit();
         CHECK(file_entity->get_best() == local_file.get());
     }
 }
