@@ -62,7 +62,6 @@ TEST_CASE("entities & best of presences", "[model]") {
         proto::FileInfo pr;
         proto::set_name(pr, name);
         proto::set_sequence(pr, ++sequence);
-        // auto device_id = device.get_uint();
         auto device_id = local_id.get_uint();
         proto::add_counters(proto::get_version(pr), proto::Counter(device_id, value));
         return pr;
@@ -173,7 +172,7 @@ TEST_CASE("stats", "[model]") {
     auto mk_file = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
                        std::int64_t size = 0, FT type = FT::DIRECTORY, bool add = true) -> model::file_info_ptr_t {
         proto::FileInfo pr = mk_proto(name, device, folder_info, size, type);
-        auto f = file_info_t::create(sequencer->next_uuid(), pr, local_folder).value();
+        auto f = file_info_t::create(sequencer->next_uuid(), pr, &folder_info).value();
         if (size) {
             auto &b = proto::get_blocks(pr, 0);
             auto h = proto::get_hash(b);
@@ -181,13 +180,17 @@ TEST_CASE("stats", "[model]") {
             f->assign_block(bi.get(), 0);
         }
         if (add) {
-            local_folder->add_file(*f);
+            folder_info.add_file(*f);
         }
         return f;
     };
     auto mk_local_file = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY,
                              bool add = true) -> model::file_info_ptr_t {
         return mk_file(name, local_id, *local_folder, size, type, add);
+    };
+    auto mk_peer_file = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY,
+                            bool add = true) -> model::file_info_ptr_t {
+        return mk_file(name, peer_id, *peer_folder, size, type, add);
     };
 
     SECTION("local device") {
@@ -262,6 +265,25 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
         REQUIRE(local_folder->get_stats() == ps_t{140, 5, 6, 5});
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{140, 5});
+    }
+
+    SECTION("peer vs local") {
+        auto folder_entity = local_folder->get_entity();
+        auto fl_1 = mk_local_file("file.bin", 100, FT::FILE);
+        REQUIRE(fl_1->get_entity()->get_best() == fl_1.get());
+        REQUIRE(fl_1->get_stats() == ps_t{100, 1, 1, 1});
+        REQUIRE(fl_1->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(peer_folder->get_stats() == ps_t{0, 0, 0, 0});
+        REQUIRE(local_folder->get_stats() == ps_t{100, 1, 1, 1});
+        REQUIRE(folder_entity->get_stats() == es_t{100, 1});
+
+        auto fp_1 = mk_peer_file("file.bin", 200, FT::FILE);
+        REQUIRE(fp_1->get_entity()->get_best() == fp_1.get());
+        REQUIRE(fp_1->get_stats() == ps_t{200, 1, 2, 1});
+        REQUIRE(fp_1->get_entity()->get_stats() == es_t{200, 1});
+        REQUIRE(peer_folder->get_stats() == ps_t{200, 1, 2, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{100, 1, 1, 0});
+        REQUIRE(folder_entity->get_stats() == es_t{200, 1});
     }
 }
 

@@ -664,7 +664,7 @@ void file_info_t::commit() noexcept {
         }
     }
 
-    auto entity_sz_diff = (local_best || (prev_best == this)) ? sz_diff : 0;
+    auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - entity->statistics.size : 0;
     auto delta = file_diff_t{.entity_diff = entity_sz_diff,
                              .presence_diff = sz_diff,
                              .max_sequence = own_statistics.max_sequence,
