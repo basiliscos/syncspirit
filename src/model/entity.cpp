@@ -75,10 +75,6 @@ void entity_t::add_child(entity_t &child) noexcept {
     child.set_parent(this);
 }
 
-void entity_t::commit(const utils::path_t &, const model::device_t *) noexcept {
-    // TODO
-}
-
 void entity_t::reset_best(file_info_t *candidate) noexcept {
     if (candidate == best) {
         return;
@@ -169,7 +165,7 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const o
         p = p->parent;
     }
     if (diff.best && parent) {
-        best = static_cast<file_info_t*>(&presence);
+        best = static_cast<file_info_t *>(&presence);
     }
 }
 

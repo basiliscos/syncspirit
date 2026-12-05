@@ -74,7 +74,6 @@ struct SYNCSPIRIT_API entity_t : model::augmentable_t {
     void forget_parent() noexcept;
     void clear_children() noexcept;
     void set_parent(entity_t *parent) noexcept;
-    void commit(const utils::path_t &path, const model::device_t *device) noexcept;
     cluster_t &get_cluster() noexcept;
     virtual entity_ptr_t create_child(std::string_view name) noexcept;
     void push_stats(const file_diff_t &diff, presence_t &presence, const outdated_devices_t &) noexcept;
