@@ -165,8 +165,8 @@ TEST_CASE("stats", "[model]") {
             auto bi = model::block_info_t::create(b).value();
             blocks_map.put(bi);
         }
-        auto device_id = device.get_uint();
-        proto::add_counters(proto::get_version(pr), proto::Counter(device_id, 1));
+        auto device_id = peer_id.get_uint();
+        proto::add_counters(proto::get_version(pr), proto::Counter(device_id, sequence));
         return pr;
     };
     auto mk_file = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
@@ -191,6 +191,22 @@ TEST_CASE("stats", "[model]") {
     auto mk_peer_file = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY,
                             bool add = true) -> model::file_info_ptr_t {
         return mk_file(name, peer_id, *peer_folder, size, type, add);
+    };
+    auto copy_file = [&](model::file_info_t &source, std::int64_t new_size) {
+        auto type = model::file_info_t::as_type(source.get_type());
+        auto &fi = *source.get_folder_info();
+        proto::FileInfo pr =
+            mk_proto(source.get_name()->get_full_name(), source.get_device()->device_id(), fi, new_size, type);
+        auto uuid = bu::uuid{};
+        assign(uuid, source.get_uuid());
+        auto f = file_info_t::create(uuid, pr, &fi).value();
+        if (new_size) {
+            auto &b = proto::get_blocks(pr, 0);
+            auto h = proto::get_hash(b);
+            auto bi = blocks_map.by_hash(h);
+            f->assign_block(bi.get(), 0);
+        }
+        return f;
     };
 
     SECTION("local device") {
@@ -249,7 +265,7 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_stats() == ps_t{150, 5, 5, 5});
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{150, 5});
 
-        auto f_12_new = mk_local_file("dir_1/f12", 30, FT::FILE, false);
+        auto f_12_new = copy_file(*f_12, 30);
         f_12->update(*f_12_new);
         f_12->commit();
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
@@ -270,20 +286,41 @@ TEST_CASE("stats", "[model]") {
     SECTION("peer vs local") {
         auto folder_entity = local_folder->get_entity();
         auto fl_1 = mk_local_file("file.bin", 100, FT::FILE);
-        REQUIRE(fl_1->get_entity()->get_best() == fl_1.get());
+        auto file_entity = fl_1->get_entity();
+        REQUIRE(file_entity->get_best() == fl_1.get());
+        REQUIRE(file_entity->get_stats() == es_t{100, 1});
         REQUIRE(fl_1->get_stats() == ps_t{100, 1, 1, 1});
-        REQUIRE(fl_1->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(peer_folder->get_stats() == ps_t{0, 0, 0, 0});
         REQUIRE(local_folder->get_stats() == ps_t{100, 1, 1, 1});
         REQUIRE(folder_entity->get_stats() == es_t{100, 1});
 
         auto fp_1 = mk_peer_file("file.bin", 200, FT::FILE);
-        REQUIRE(fp_1->get_entity()->get_best() == fp_1.get());
+        REQUIRE(file_entity->get_best() == fp_1.get());
         REQUIRE(fp_1->get_stats() == ps_t{200, 1, 2, 1});
         REQUIRE(fp_1->get_entity()->get_stats() == es_t{200, 1});
         REQUIRE(peer_folder->get_stats() == ps_t{200, 1, 2, 1});
         REQUIRE(local_folder->get_stats() == ps_t{100, 1, 1, 0});
         REQUIRE(folder_entity->get_stats() == es_t{200, 1});
+
+        auto fl_2 = copy_file(*fl_1, 130);
+        fl_1->update(*fl_2);
+        fl_1->commit();
+        REQUIRE(file_entity->get_best() == fl_1.get());
+        REQUIRE(file_entity->get_stats() == es_t{130, 1});
+        REQUIRE(fl_1->get_stats() == ps_t{130, 1, 3, 1});
+        REQUIRE(peer_folder->get_stats() == ps_t{200, 1, 2, 0});
+        REQUIRE(local_folder->get_stats() == ps_t{130, 1, 3, 1});
+        REQUIRE(folder_entity->get_stats() == es_t{130, 1});
+
+        auto fp_2 = copy_file(*fp_1, 220);
+        fp_1->update(*fp_2);
+        fp_1->commit();
+        REQUIRE(file_entity->get_best() == fp_1.get());
+        REQUIRE(file_entity->get_stats() == es_t{220, 1});
+        REQUIRE(fp_1->get_stats() == ps_t{220, 1, 4, 1});
+        REQUIRE(peer_folder->get_stats() == ps_t{220, 1, 4, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{130, 1, 3, 0});
+        REQUIRE(folder_entity->get_stats() == es_t{220, 1});
     }
 }
 
