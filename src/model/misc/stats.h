@@ -8,13 +8,16 @@
 
 namespace syncspirit::model {
 
+struct file_info_t;
+
 struct file_diff_t {
     std::int64_t entity_diff = 0;
     std::int64_t presence_diff = 0;
     std::int64_t max_sequence = 0;
+    file_info_t *best_presence = nullptr;
     bool entity_new = false;
     bool presence_new = false;
-    bool best = false;
+    bool entity_best = false;
 };
 
 struct entity_stats_t {
@@ -42,7 +45,7 @@ struct presence_stats_t {
     inline void apply(const file_diff_t &diff) noexcept {
         size += diff.presence_diff;
         max_sequence = std::max(max_sequence, diff.max_sequence);
-        if (diff.best) {
+        if (diff.entity_best) {
             ++cluster_entries;
         }
         if (diff.presence_new) {

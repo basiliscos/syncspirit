@@ -635,7 +635,7 @@ void file_info_t::commit() noexcept {
     auto new_entity = entity->statistics.entities == 0;
     auto new_presence = statistics.entries == 0;
 
-    auto best_p = (file_info_t *)(this);
+    auto entity_best = (file_info_t *)(this);
     auto prev_devices = std::uint64_t{0};
     auto prev_best = entity->get_best();
 
@@ -645,19 +645,19 @@ void file_info_t::commit() noexcept {
     auto &presences = entity->get_presences();
     for (auto &p : presences) {
         auto candidate = static_cast<file_info_t *>(p.get());
-        auto r = model::compare(*best_p, *candidate, default_comparator);
+        auto r = model::compare(*entity_best, *candidate, default_comparator);
         if (r < 0) {
-            best_p = candidate;
+            entity_best = candidate;
         }
     }
 
-    auto &best_version = best_p->get_version();
+    auto &best_version = entity_best->get_version();
     auto entity_diff = std::int64_t{0};
-    auto new_best = presences.size() == 1 && new_presence;
+    auto local_best = presences.size() == 1 && new_presence;
     //  pass 2: dec previously best
     if (prev_best && !best_version.identical_to(prev_best->get_version())) {
         entity_diff = sz - prev_best->get_size();
-        new_best = true;
+        local_best = true;
         for (auto &p : presences) {
             auto device = p->get_device();
             auto f = static_cast<file_info_t *>(p.get());
@@ -667,8 +667,14 @@ void file_info_t::commit() noexcept {
         }
     }
 
-    auto entity_sz_diff = (new_best || (prev_best == this)) ? sz_diff : 0;
-    auto delta = file_diff_t{entity_sz_diff, sz_diff, own_statistics.max_sequence, new_entity, new_presence, new_best};
+    auto entity_sz_diff = (local_best || (prev_best == this)) ? sz_diff : 0;
+    auto delta = file_diff_t{.entity_diff = entity_sz_diff,
+                             .presence_diff = sz_diff,
+                             .max_sequence = own_statistics.max_sequence,
+                             .best_presence = entity_best,
+                             .entity_new = new_entity,
+                             .presence_new = new_presence,
+                             .entity_best = local_best};
     entity->push_stats(delta, *this, outdated);
 }
 
