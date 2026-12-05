@@ -191,12 +191,14 @@ TEST_CASE("stats", "[model]") {
 
     SECTION("local device") {
         auto dir_1 = mk_local_file("dir_1");
+        REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
         REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1});
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
         REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1});
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
         auto f_11 = mk_local_file("dir_1/f11", 100, FT::FILE);
+        REQUIRE(f_11->get_entity()->get_best() == f_11.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2});
@@ -205,6 +207,7 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
 
         auto dir_2 = mk_local_file("dir_2");
+        REQUIRE(dir_2->get_entity()->get_best() == dir_2.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2});
@@ -215,6 +218,7 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 3});
 
         auto f_21 = mk_local_file("dir_2/f21", 10, FT::FILE);
+        REQUIRE(f_21->get_entity()->get_best() == f_21.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(f_21->get_stats() == ps_t{10, 1, 4, 1});
@@ -227,6 +231,7 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{110, 4});
 
         auto f_12 = mk_local_file("dir_1/f12", 40, FT::FILE);
+        REQUIRE(f_12->get_entity()->get_best() == f_12.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(f_12->get_stats() == ps_t{40, 1, 5, 1});
@@ -243,6 +248,7 @@ TEST_CASE("stats", "[model]") {
         auto f_12_new = mk_local_file("dir_1/f12", 30, FT::FILE, false);
         f_12->update(*f_12_new);
         f_12->commit();
+        REQUIRE(f_12->get_entity()->get_best() == f_12.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 1, 2, 1});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(f_12->get_stats() == ps_t{30, 1, 6, 1});

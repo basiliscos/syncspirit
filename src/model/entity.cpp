@@ -168,6 +168,9 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const o
         e = e->parent;
         p = p->parent;
     }
+    if (diff.best && parent) {
+        best = static_cast<file_info_t*>(&presence);
+    }
 }
 
 using nc_t = entity_t::name_comparator_t;
