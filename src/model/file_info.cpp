@@ -662,13 +662,15 @@ void file_info_t::commit() noexcept {
     }
 
     auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - entity->statistics.size : 0;
+    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_entities;
     auto delta = file_diff_t{.entity_diff = entity_sz_diff,
                              .presence_diff = sz_diff,
                              .max_sequence = max_sequence,
                              .best_presence = entity_best,
                              .entity_new = new_entity,
                              .presence_new = new_presence,
-                             .entity_best = local_best};
+                             .entity_best = local_best,
+                             .availability = availability};
 
     auto updated = entity_t::changed_devices_t(allocator);
     entity->push_stats(delta, *this, outdated, updated);
@@ -713,13 +715,15 @@ void file_info_t::commit_removal() noexcept {
         }
     }
 
+    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_entities;
     auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() - sz : 0,
                              .presence_diff = -sz,
                              .max_sequence = max_sequence,
                              .best_presence = new_best,
                              .entity_new = false,
                              .presence_new = false,
-                             .entity_best = true};
+                             .entity_best = true,
+                             .availability = availability};
     entity->push_stats(delta, *this, outdated, updated);
 }
 

@@ -204,8 +204,8 @@ void file_table_t::refresh() {
     modified_s_cell->update(fmt::format("{}", modified_s));
     modified_ns_cell->update(fmt::format("{}", file_info.get_modification().ns));
     symlink_target_cell->update(file_info.get_link_target());
-    auto entities_stats =
-        fmt::format("{}/{}/{}", presence_stats.cluster_entities, entity_stats.entities, presence_stats.entities);
+    auto entities_stats = fmt::format("{}/{}/{}", presence_stats.cluster_entities, entity_stats.entities,
+                                      presence_stats.available_entities);
     local_entities_cell->update(entities_stats);
     entities_cell->update(fmt::format("{}", entity_stats.entities));
     entities_size_cell->update(get_file_size(entity_stats.size));

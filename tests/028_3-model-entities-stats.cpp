@@ -24,8 +24,8 @@ template <> struct StringMaker<es_t> {
 };
 template <> struct StringMaker<ps_t> {
     static std::string convert(const presence_stats_t &value) {
-        return fmt::format("p: {}/{}, seq.: {}, cluster: {} ", value.size, value.entities, value.max_sequence,
-                           value.cluster_entities);
+        return fmt::format("p: {}/{}, seq.: {}, cluster: {}, avail: {} ", value.size, value.entities,
+                           value.max_sequence, value.cluster_entities, value.available_entities);
     }
 };
 } // namespace Catch
@@ -179,6 +179,7 @@ TEST_CASE("stats", "[model]") {
             auto bi = blocks_map.by_hash(h);
             f->assign_block(bi.get(), 0);
         }
+        f->mark_local(false);
         if (add) {
             folder_info.add_file(*f);
         }
@@ -280,6 +281,23 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(dir_2->get_stats() == ps_t{10, 4, 2, 2});
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
         REQUIRE(local_folder->get_stats() == ps_t{140, 6, 5, 5, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{140, 5});
+
+        f_12->mark_local_available(0);
+        f_12->mark_local(true);
+        f_12->commit();
+        REQUIRE(f_12->get_entity()->get_best() == f_12.get());
+        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(f_12->get_stats() == ps_t{30, 6, 1, 1, 1});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{30, 1});
+        REQUIRE(f_21->get_stats() == ps_t{10, 4, 1, 1, 0});
+        REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{130, 6, 3, 3, 1});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{130, 3});
+        REQUIRE(dir_2->get_stats() == ps_t{10, 4, 2, 2});
+        REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{140, 6, 5, 5, 1});
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{140, 5});
     }
 

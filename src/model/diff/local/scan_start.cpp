@@ -42,6 +42,7 @@ auto scan_start_t::apply_impl(apply_controller_t &controller, void *custom) cons
             if (local_file.is_local()) {
                 if (path.empty() || path.contains(*local_file.get_name())) {
                     local_file.mark_local(false);
+                    local_file.commit();
                     local_file.notify_update(custom);
                     updated = true;
                 }

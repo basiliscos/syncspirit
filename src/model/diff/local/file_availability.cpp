@@ -31,6 +31,7 @@ auto file_availability_t::apply_impl(apply_controller_t &controller, void *custo
                 }
             }
             f->mark_local(true);
+            f->commit();
             f->recheck(*folder_info);
             f->notify_update(custom);
         }

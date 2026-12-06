@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <cassert>
 
 namespace syncspirit::model {
 
@@ -18,6 +19,7 @@ struct file_diff_t {
     bool entity_new = false;
     bool presence_new = false;
     bool entity_best = false;
+    int availability = 0;
 };
 
 struct entity_stats_t {
@@ -52,6 +54,9 @@ struct presence_stats_t {
         if (diff.presence_new) {
             ++entities;
         }
+        available_entities += diff.availability;
+        assert(available_entities >= 0);
+        assert(available_entities <= entities);
     }
 };
 

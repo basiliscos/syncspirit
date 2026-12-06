@@ -328,8 +328,8 @@ void presence_item_t::update_label() {
             double share = (100.0 * ps.cluster_entities) / es.entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::synchronizing, share);
         }
-        if ((ps.entities != es.entities) && presence && (p->get_features() & F::local)) {
-            double share = (100.0 * ps.entities) / es.entities;
+        if ((ps.available_entities != ps.entities) && (&device == supervisor.get_cluster()->get_device())) {
+            double share = (100.0 * ps.entities) / ps.available_entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::scanning, share);
         }
     }
