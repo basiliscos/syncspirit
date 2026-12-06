@@ -636,12 +636,10 @@ void file_info_t::commit() noexcept {
     auto prev_best = entity->get_best();
 
     // pass 1: find best
-    static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true, true);
-
     auto &presences = entity->get_presences();
     for (auto &p : presences) {
         auto candidate = static_cast<file_info_t *>(p.get());
-        auto r = model::compare(*entity_best, *candidate, default_comparator);
+        auto r = model::compare(*entity_best, *candidate, utils::default_comparator);
         if (r < 0) {
             entity_best = candidate;
         }
@@ -684,7 +682,6 @@ void file_info_t::commit_removal() noexcept {
     assert(entity);
 
     auto sz = get_size();
-    static const syncspirit::utils::metadata_comparator_t default_comparator(0, true, true, true);
     auto new_best = (file_info_t *)(nullptr);
     auto &presences = entity->get_presences();
     for (auto &p : presences) {
@@ -693,7 +690,7 @@ void file_info_t::commit_removal() noexcept {
             if (!new_best) {
                 new_best = candidate;
             } else {
-                auto r = model::compare(*new_best, *candidate, default_comparator);
+                auto r = model::compare(*new_best, *candidate, utils::default_comparator);
                 if (r < 0) {
                     new_best = candidate;
                 }
@@ -717,7 +714,7 @@ void file_info_t::commit_removal() noexcept {
         }
     }
 
-    auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() -sz : 0,
+    auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() - sz : 0,
                              .presence_diff = -sz,
                              .max_sequence = own_statistics.max_sequence,
                              .best_presence = new_best,

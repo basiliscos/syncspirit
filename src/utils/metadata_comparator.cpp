@@ -5,12 +5,9 @@
 
 #include <utility>
 
-using namespace syncspirit::utils;
+namespace syncspirit::utils {
 
-metadata_comparator_t::metadata_comparator_t(std::int32_t timestamp_precision_s_, bool permissions_supported_,
-                                             bool symlinks_supported_, bool case_sensitive_) noexcept
-    : timestamp_precision_s{timestamp_precision_s_}, permissions_supported{permissions_supported_},
-      symlinks_supported{symlinks_supported_}, case_sensitive{case_sensitive_} {}
+constinit metadata_comparator_t default_comparator(1, true, true, true);
 
 metadata_comparator_t &metadata_comparator_t::operator=(metadata_comparator_t &&other) noexcept {
     std::swap(timestamp_precision_s, other.timestamp_precision_s);
@@ -63,3 +60,5 @@ bool metadata_comparator_t::equal(const utils::permissions_t &lhs, std::uint32_t
     }
     return true;
 }
+
+} // namespace syncspirit::utils
