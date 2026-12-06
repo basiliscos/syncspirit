@@ -36,9 +36,10 @@ struct entity_stats_t {
 
 struct presence_stats_t {
     std::int64_t size = 0;
-    std::int32_t entities = 0;
     std::int64_t max_sequence = 0;
+    std::int32_t entities = 0;
     std::int32_t cluster_entities = 0;
+    std::int32_t available_entities = 0;
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
