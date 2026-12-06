@@ -574,12 +574,12 @@ struct base_table_t : syncspirit::fltk::static_table_t {
             }
         }
 
-        if ((is_local() || is_remote()) && entries_cell) {
+        if ((is_local() || is_remote()) && entities_cell) {
             auto &p = get_presence();
             auto &stats = p.get_stats();
             auto max_sequence = p.get_max_sequence();
-            entries_cell->update(fmt::format("{}", stats.entries));
-            entries_size_cell->update(get_file_size(stats.size));
+            entities_cell->update(fmt::format("{}", stats.entities));
+            entities_size_cell->update(get_file_size(stats.size));
             max_sequence_cell->update(fmt::format("{}", max_sequence));
         }
     }
@@ -648,8 +648,8 @@ struct base_table_t : syncspirit::fltk::static_table_t {
     }
 
   protected:
-    static_string_provider_ptr_t entries_cell;
-    static_string_provider_ptr_t entries_size_cell;
+    static_string_provider_ptr_t entities_cell;
+    static_string_provider_ptr_t entities_size_cell;
     static_string_provider_ptr_t max_sequence_cell;
     static_string_provider_ptr_t scan_start_cell;
     static_string_provider_ptr_t scan_finish_cell;
@@ -806,12 +806,12 @@ struct details_table_t final : base_table_t {
         data.push_back({"pull order", make_pull_order(is_remote())});
 
         if (local_or_remote) {
-            entries_cell = new static_string_provider_t();
-            entries_size_cell = new static_string_provider_t();
+            entities_cell = new static_string_provider_t();
+            entities_size_cell = new static_string_provider_t();
             max_sequence_cell = new static_string_provider_t();
 
-            data.push_back({"cluster/local entries", entries_cell});
-            data.push_back({"entries size", entries_size_cell});
+            data.push_back({"cluster/local entities", entities_cell});
+            data.push_back({"entities size", entities_size_cell});
             data.push_back({"max sequence", max_sequence_cell});
         }
 

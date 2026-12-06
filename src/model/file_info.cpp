@@ -629,7 +629,7 @@ void file_info_t::commit() noexcept {
     auto sz_diff = sz - statistics.size;
 
     auto new_entity = entity->statistics.entities == 0;
-    auto new_presence = statistics.entries == 0;
+    auto new_presence = statistics.entities == 0;
 
     auto entity_best = (file_info_t *)(this);
     auto prev_devices = std::uint64_t{0};

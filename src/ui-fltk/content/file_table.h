@@ -31,9 +31,9 @@ struct file_table_t : static_table_t {
     static_string_provider_ptr_t modified_s_cell;
     static_string_provider_ptr_t modified_ns_cell;
     static_string_provider_ptr_t symlink_target_cell;
-    static_string_provider_ptr_t entries_cell;
-    static_string_provider_ptr_t entries_size_cell;
-    static_string_provider_ptr_t local_entries_cell;
+    static_string_provider_ptr_t entities_cell;
+    static_string_provider_ptr_t entities_size_cell;
+    static_string_provider_ptr_t local_entities_cell;
     static_string_provider_ptr_t notice_cell;
     size_t displayed_versions;
 };

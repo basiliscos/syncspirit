@@ -105,9 +105,9 @@ file_table_t::file_table_t(presence_item_t &container_, int x, int y, int w, int
     modified_s_cell = new static_string_provider_t("");
     modified_ns_cell = new static_string_provider_t("");
     symlink_target_cell = new static_string_provider_t("");
-    entries_cell = new static_string_provider_t("");
-    entries_size_cell = new static_string_provider_t("");
-    local_entries_cell = new static_string_provider_t("");
+    entities_cell = new static_string_provider_t("");
+    entities_size_cell = new static_string_provider_t("");
+    local_entities_cell = new static_string_provider_t("");
     notice_cell = new static_string_provider_t("");
 
     data.push_back({"name", name_cell});
@@ -127,9 +127,9 @@ file_table_t::file_table_t(presence_item_t &container_, int x, int y, int w, int
     data.push_back({"is_deleted", make_checkbox(*this, entity.is_deleted())});
     data.push_back({"no_permissions", make_checkbox(*this, entity.get_permissions().absent)});
     data.push_back({"symlink_target", symlink_target_cell});
-    data.push_back({"entries", entries_cell});
-    data.push_back({"entries size", entries_size_cell});
-    data.push_back({"cluster/local/avail", local_entries_cell});
+    data.push_back({"entities", entities_cell});
+    data.push_back({"entities size", entities_size_cell});
+    data.push_back({"cluster/local/avail", local_entities_cell});
     data.push_back({"", notice_cell});
     data.push_back({"actions", make_actions(*this)});
 
@@ -204,16 +204,11 @@ void file_table_t::refresh() {
     modified_s_cell->update(fmt::format("{}", modified_s));
     modified_ns_cell->update(fmt::format("{}", file_info.get_modification().ns));
     symlink_target_cell->update(file_info.get_link_target());
-    auto entries_stats =
-        fmt::format("{}/{}/{}", presence_stats.cluster_entries, entity_stats.entities, presence_stats.entries);
-    local_entries_cell->update(entries_stats);
-    entries_cell->update(fmt::format("{}", entity_stats.entities));
-    entries_size_cell->update(get_file_size(entity_stats.size));
-
-#if 0
-    auto entries_stats = fmt::format("{}/{}/{}", stats.cluster_entries, stats.entities, stats.local_entries);
-    local_entries_cell->update(entries_stats);
-#endif
+    auto entities_stats =
+        fmt::format("{}/{}/{}", presence_stats.cluster_entities, entity_stats.entities, presence_stats.entities);
+    local_entities_cell->update(entities_stats);
+    entities_cell->update(fmt::format("{}", entity_stats.entities));
+    entities_size_cell->update(get_file_size(entity_stats.size));
 
     redraw();
 }

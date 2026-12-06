@@ -36,9 +36,9 @@ struct entity_stats_t {
 
 struct presence_stats_t {
     std::int64_t size = 0;
-    std::int32_t entries = 0;
+    std::int32_t entities = 0;
     std::int64_t max_sequence = 0;
-    std::int32_t cluster_entries = 0;
+    std::int32_t cluster_entities = 0;
 
     bool operator==(const presence_stats_t &) const noexcept = default;
 
@@ -46,10 +46,10 @@ struct presence_stats_t {
         size += diff.presence_diff;
         max_sequence = std::max(max_sequence, diff.max_sequence);
         if (diff.entity_best) {
-            ++cluster_entries;
+            ++cluster_entities;
         }
         if (diff.presence_new) {
-            ++entries;
+            ++entities;
         }
     }
 };

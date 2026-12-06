@@ -120,11 +120,11 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
         auto &presences = e->get_presences();
         for (auto device : updated) {
             auto p = e->get_presence(device);
-            p->statistics.cluster_entries++;
+            p->statistics.cluster_entities++;
         }
         for (auto device : outdated) {
             auto p = e->get_presence(device);
-            p->statistics.cluster_entries--;
+            p->statistics.cluster_entities--;
         }
         p->statistics.apply(diff);
         e = e->parent;

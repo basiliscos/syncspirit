@@ -24,8 +24,8 @@ template <> struct StringMaker<es_t> {
 };
 template <> struct StringMaker<ps_t> {
     static std::string convert(const presence_stats_t &value) {
-        return fmt::format("p: {}/{}, seq.: {}, cluster: {} ", value.size, value.entries, value.max_sequence,
-                           value.cluster_entries);
+        return fmt::format("p: {}/{}, seq.: {}, cluster: {} ", value.size, value.entities, value.max_sequence,
+                           value.cluster_entities);
     }
 };
 } // namespace Catch

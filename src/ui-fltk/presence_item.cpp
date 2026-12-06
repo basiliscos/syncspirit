@@ -324,12 +324,12 @@ void presence_item_t::update_label() {
         auto &ps = p->get_stats();
         auto &es = entity.get_stats();
         auto has_size = ps.size || is_folder;
-        if (es.entities && has_size && (ps.cluster_entries != es.entities)) {
-            double share = (100.0 * ps.cluster_entries) / es.entities;
+        if (es.entities && has_size && (ps.cluster_entities != es.entities)) {
+            double share = (100.0 * ps.cluster_entities) / es.entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::synchronizing, share);
         }
-        if ((ps.entries != es.entities) && presence && (p->get_features() & F::local)) {
-            double share = (100.0 * ps.entries) / es.entities;
+        if ((ps.entities != es.entities) && presence && (p->get_features() & F::local)) {
+            double share = (100.0 * ps.entities) / es.entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::scanning, share);
         }
     }
@@ -360,7 +360,7 @@ Fl_Color presence_item_t::get_color() const {
         }
         auto &ps = presence->get_stats();
         auto &s = presence->get_entity()->get_stats();
-        auto in_sync = ps.cluster_entries == s.entities;
+        auto in_sync = ps.cluster_entities == s.entities;
         if (in_sync) {
             return FL_DARK_GREEN;
         }
