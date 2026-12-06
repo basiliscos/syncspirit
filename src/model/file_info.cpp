@@ -592,12 +592,16 @@ void file_info_t::update(const file_info_t &other) noexcept {
     }
 
     if (!prev_file && new_file) {
+        auto prev_availability = content.non_file.stat_availability;
         content.non_file.~size_less_t();
         new (&content.file) size_full_t();
+        statistics.available_entities = prev_availability;
     }
     if (prev_file && !new_file) {
+        auto prev_availability = static_cast<std::int8_t>(statistics.available_entities);
         content.file.~size_full_t();
         new (&content.non_file) size_less_t();
+        content.non_file.stat_availability = prev_availability;
     }
 
     if (new_file) {
@@ -624,8 +628,20 @@ void file_info_t::commit() noexcept {
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     assert(entity);
 
+    auto reported_sz = std::int64_t{0};
+    auto reported_entity_sz = std::int64_t{0};
+    auto reported_available = std::int32_t{0};
+    if (features & F::file) {
+        reported_sz = statistics.size;
+        reported_entity_sz = entity->statistics.size;
+        reported_available = statistics.available_entities;
+    } else {
+        reported_available = static_cast<std::int32_t>(content.non_file.stat_availability);
+    }
+    assert(reported_available < 2);
+    assert(reported_available >= 0);
     auto sz = get_size();
-    auto sz_diff = sz - statistics.size;
+    auto sz_diff = sz - reported_sz;
 
     auto new_entity = entity->statistics.entities == 0;
     auto new_presence = statistics.entities == 0;
@@ -661,8 +677,8 @@ void file_info_t::commit() noexcept {
         }
     }
 
-    auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - entity->statistics.size : 0;
-    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_entities;
+    auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - reported_entity_sz : 0;
+    auto availability = (is_locally_available() && is_local() ? 1 : 0) - reported_available;
     auto delta = file_diff_t{.entity_diff = entity_sz_diff,
                              .presence_diff = sz_diff,
                              .max_sequence = max_sequence,
@@ -674,6 +690,9 @@ void file_info_t::commit() noexcept {
 
     auto updated = entity_t::changed_devices_t(allocator);
     entity->push_stats(delta, *this, outdated, updated);
+    if (!(features & F::file)) {
+        content.non_file.stat_availability += static_cast<std::int8_t>(availability);
+    }
 }
 
 void file_info_t::commit_removal() noexcept {

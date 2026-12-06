@@ -133,6 +133,11 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
     if (diff.entity_best && parent) {
         best = diff.best_presence;
     }
+    if (presence.features & F::file) {
+        assert(presence.statistics.available_entities <= 1);
+        assert(presence.statistics.entities <= 1);
+        assert(presence.statistics.cluster_entities <= 1);
+    }
 }
 
 using nc_t = entity_t::name_comparator_t;

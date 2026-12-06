@@ -1493,6 +1493,7 @@ void test_scan_errors() {
                 auto pr_dir = proto::FileInfo{};
                 proto::set_name(pr_dir, "d1");
                 proto::set_sequence(pr_dir, 4);
+                proto::set_type(pr_dir, proto::FileInfoType::DIRECTORY);
                 auto &v = proto::get_version(pr_dir);
                 auto &counter = proto::add_counters(v);
                 proto::set_id(counter, my_short_id);

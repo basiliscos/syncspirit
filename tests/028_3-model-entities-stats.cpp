@@ -347,6 +347,69 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_stats() == ps_t{130, 3, 1, 1, 0});
         REQUIRE(folder_entity->get_stats() == es_t{130, 1});
     }
+
+    SECTION("local availability") {
+        auto dir_1 = mk_local_file("dir_1");
+        REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
+        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1, 0});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1, 0});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
+
+        dir_1->mark_local(true);
+        dir_1->commit();
+        REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
+        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1, 1});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1, 1});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
+
+        auto f_11 = mk_local_file("dir_1/f11", 100, FT::FILE);
+        REQUIRE(f_11->get_entity()->get_best() == f_11.get());
+        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 1});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{100, 2, 2, 2, 1});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
+
+        f_11->mark_local_available(0);
+        f_11->mark_local(true);
+        f_11->commit();
+        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 1});
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 2});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
+        REQUIRE(local_folder->get_stats() == ps_t{100, 2, 2, 2, 2});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
+
+        auto f_12 = mk_local_file("dir_1/f12", 150, FT::FILE);
+        REQUIRE(f_12->get_entity()->get_best() == f_12.get());
+        REQUIRE(f_12->get_stats() == ps_t{150, 3, 1, 1, 0});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{150, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});
+        REQUIRE(local_folder->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
+
+        f_12->mark_local_available(0);
+        f_12->mark_local(true);
+        f_12->commit();
+        REQUIRE(f_12->get_stats() == ps_t{150, 3, 1, 1, 1});
+        REQUIRE(f_12->get_entity()->get_stats() == es_t{150, 1});
+        REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 3});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});
+        REQUIRE(local_folder->get_stats() == ps_t{250, 3, 3, 3, 3});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
+
+        dir_1->mark_local(false);
+        dir_1->commit();
+        REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
+        REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});
+        REQUIRE(local_folder->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
+    }
 }
 
 int _init() {
