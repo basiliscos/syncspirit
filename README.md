@@ -2,8 +2,7 @@
 
 Sites:
 [github](https://github.com/basiliscos/syncspirit),
-[notabug](https://notabug.org/basiliscos/syncspirit)
-[gitflic](https://gitflic.ru/project/basiliscos/syncspirit)
+[sourcecraft](https://sourcecraft.dev/the-dmol/syncspirit)
 
 [![Featured on LinuxLinks](https://www.linuxlinks.com/badges/linuxlinks-badge-white.png)](https://www.linuxlinks.com/)
 
