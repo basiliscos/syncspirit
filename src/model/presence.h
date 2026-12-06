@@ -58,7 +58,6 @@ struct SYNCSPIRIT_API presence_t : model::augmentable_t {
     presence_t* set_parent(entity_t *entity, presence_t *parent = nullptr) noexcept;
     std::uint32_t get_features() const noexcept ;
     const presence_stats_t& get_stats() const noexcept;
-    const presence_stats_t& get_own_stats() const noexcept;
     inline const model::device_t* get_device() const noexcept { return device; }
     folder_info_t* get_folder_info() noexcept;
 
@@ -110,7 +109,6 @@ struct SYNCSPIRIT_API presence_t : model::augmentable_t {
     children_t children;
     mutable std::uint32_t entity_generation = 0;
     mutable presence_stats_t statistics;
-    mutable presence_stats_t own_statistics;
 };
 
 } // namespace syncspirit::presentation

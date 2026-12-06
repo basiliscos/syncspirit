@@ -223,7 +223,7 @@ auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t 
     -> outcome::result<void> {
     features = (features & ~LOCAL_FLAGS) | as_flags(db::get_type(source));
     name = path_cache.get_path(db::get_name(source));
-    statistics.max_sequence = own_statistics.max_sequence = db::get_sequence(source);
+    statistics.max_sequence = max_sequence = db::get_sequence(source);
     permissions = {db::get_permissions(source), db::get_no_permissions(source)};
     modification = {db::get_modified_s(source), db::get_modified_ns(source)};
     modified_by = db::get_modified_by(source);
@@ -258,7 +258,7 @@ auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t 
 auto file_info_t::fields_update(const proto::FileInfo &source, utils::path_cache_t &path_cache) noexcept
     -> outcome::result<void> {
     name = path_cache.get_path(proto::get_name(source));
-    statistics.max_sequence = own_statistics.max_sequence = proto::get_sequence(source);
+    statistics.max_sequence = max_sequence = proto::get_sequence(source);
     features = (features & ~LOCAL_FLAGS) | as_flags(proto::get_type(source));
     permissions = {proto::get_permissions(source), proto::get_no_permissions(source)};
     modification = {proto::get_modified_s(source), proto::get_modified_ns(source)};
@@ -294,12 +294,12 @@ utils::bytes_view_t file_info_t::get_uuid() const noexcept { return {key + uuid_
 utils::bytes_view_t file_info_t::get_full_id() const noexcept { return {key, data_length}; }
 utils::bytes_view_t file_info_t::get_folder_uuid() const noexcept { return utils::bytes_view_t(key, uuid_length); }
 
-void file_info_t::set_sequence(std::int64_t value) noexcept { own_statistics.max_sequence = value; }
+void file_info_t::set_sequence(std::int64_t value) noexcept { max_sequence = value; }
 
 db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
     auto r = db::FileInfo();
     db::set_name(r, name->get_full_name());
-    db::set_sequence(r, own_statistics.max_sequence);
+    db::set_sequence(r, max_sequence);
     db::set_type(r, as_type(features));
     db::set_permissions(r, permissions.value);
     db::set_no_permissions(r, permissions.absent);
@@ -334,7 +334,7 @@ db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
 proto::FileInfo file_info_t::as_proto(bool include_blocks) const noexcept {
     auto r = proto::FileInfo();
     proto::set_name(r, name->get_full_name());
-    proto::set_sequence(r, own_statistics.max_sequence);
+    proto::set_sequence(r, max_sequence);
     proto::set_type(r, as_type(features));
     proto::set_permissions(r, permissions.value);
     proto::set_no_permissions(r, permissions.absent);
@@ -558,8 +558,7 @@ void file_info_t::update(const file_info_t &other) noexcept {
     modification = other.modification;
     modified_by = other.modified_by;
     version = other.version;
-    // statistics = own_statistics; // keeps prev stats util commit
-    own_statistics = other.own_statistics;
+    max_sequence = other.max_sequence;
     if (prev_symlink && new_symlink) {
         content.non_file.symlink_target = other.content.non_file.symlink_target;
     }
@@ -665,7 +664,7 @@ void file_info_t::commit() noexcept {
     auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - entity->statistics.size : 0;
     auto delta = file_diff_t{.entity_diff = entity_sz_diff,
                              .presence_diff = sz_diff,
-                             .max_sequence = own_statistics.max_sequence,
+                             .max_sequence = max_sequence,
                              .best_presence = entity_best,
                              .entity_new = new_entity,
                              .presence_new = new_presence,
@@ -716,7 +715,7 @@ void file_info_t::commit_removal() noexcept {
 
     auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() - sz : 0,
                              .presence_diff = -sz,
-                             .max_sequence = own_statistics.max_sequence,
+                             .max_sequence = max_sequence,
                              .best_presence = new_best,
                              .entity_new = false,
                              .presence_new = false,

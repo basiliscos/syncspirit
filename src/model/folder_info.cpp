@@ -159,7 +159,6 @@ utils::bytes_t folder_info_t::serialize() const noexcept {
 void folder_info_t::set_index(std::uint64_t value) noexcept {
     if (value != this->index) {
         index = value;
-        own_statistics = {};
         clear();
     }
 }
