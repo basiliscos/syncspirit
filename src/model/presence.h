@@ -57,7 +57,7 @@ struct SYNCSPIRIT_API presence_t : model::augmentable_t {
     entity_t* get_entity() noexcept;
     presence_t* set_parent(entity_t *entity, presence_t *parent = nullptr) noexcept;
     std::uint32_t get_features() const noexcept ;
-    virtual const presence_stats_t& get_stats(bool sync = true) const noexcept ;
+    const presence_stats_t& get_stats() const noexcept;
     const presence_stats_t& get_own_stats() const noexcept;
     inline const model::device_t* get_device() const noexcept { return device; }
     folder_info_t* get_folder_info() noexcept;
@@ -102,7 +102,6 @@ struct SYNCSPIRIT_API presence_t : model::augmentable_t {
 
     template<typename Augmentable>
     void link(Augmentable *augmentable) noexcept { augmentable->set_augmentation(this); }
-    void sync_with_entity() const noexcept;
 
     entity_t *entity;
     device_t* device;

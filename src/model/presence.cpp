@@ -65,16 +65,7 @@ entity_t *presence_t::get_entity() noexcept { return entity; }
 
 auto presence_t::get_features() const noexcept -> std::uint32_t { return features; }
 
-const presence_stats_t &presence_t::get_stats(bool sync) const noexcept {
-    if (sync) {
-        sync_with_entity();
-    }
-    return statistics;
-}
-
-void presence_t::sync_with_entity() const noexcept {
-    // TODO
-}
+const presence_stats_t &presence_t::get_stats() const noexcept { return statistics; }
 
 auto presence_t::get_children() noexcept -> children_t & {
     NORMALIZE_IF_NEEDED();

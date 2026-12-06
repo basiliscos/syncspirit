@@ -316,21 +316,23 @@ void presence_item_t::update_label() {
         node_label = string_t(name, allocator);
     }
 
-#if 0
-    if (features & (F::directory | F::folder)) {
-        auto &ps = presence->get_stats(true);
-        auto &es = presence->get_entity()->get_stats();
-        auto has_size = ps.size || (features & F::folder);
+    auto is_folder = !entity.get_parent();
+    auto has_children = entity.get_children().size() > 0;
+    // if (features & (F::directory | F::folder)) {
+    if (is_folder || has_children) {
+        auto p = presence ? presence : entity.get_best();
+        auto &ps = p->get_stats();
+        auto &es = entity.get_stats();
+        auto has_size = ps.size || is_folder;
         if (es.entities && has_size && (ps.cluster_entries != es.entities)) {
             double share = (100.0 * ps.cluster_entries) / es.entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::synchronizing, share);
         }
-        if (features & F::local && (ps.local_entries != ps.entities)) {
-            double share = (100.0 * ps.local_entries) / es.entities;
+        if ((ps.entries != es.entities) && presence && (p->get_features() & F::local)) {
+            double share = (100.0 * ps.entries) / es.entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::scanning, share);
         }
     }
-#endif
 
     labelfgcolor(color);
     label(node_label.data());
@@ -356,7 +358,7 @@ Fl_Color presence_item_t::get_color() const {
                 return FL_RED;
             }
         }
-        auto &ps = presence->get_stats(true);
+        auto &ps = presence->get_stats();
         auto &s = presence->get_entity()->get_stats();
         auto in_sync = ps.cluster_entries == s.entities;
         if (in_sync) {
