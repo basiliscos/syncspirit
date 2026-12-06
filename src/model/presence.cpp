@@ -120,7 +120,8 @@ void presence_t::forget_presence() noexcept {
         children.back()->forget_presence();
     }
     if (parent) {
-        get_folder_info()->forget_file(*entity->get_path());
+        auto fi = get_folder_info();
+        fi->forget_file(*entity->get_path());
         parent->remove_child(*this);
     }
     if (entity) {

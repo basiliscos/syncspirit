@@ -321,6 +321,13 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(peer_folder->get_stats() == ps_t{220, 1, 4, 1});
         REQUIRE(local_folder->get_stats() == ps_t{130, 1, 3, 0});
         REQUIRE(folder_entity->get_stats() == es_t{220, 1});
+
+        fp_1->forget_presence();
+        REQUIRE(file_entity->get_best() == fl_1.get());
+        REQUIRE(file_entity->get_stats() == es_t{130, 1});
+        REQUIRE(fl_1->get_stats() == ps_t{130, 1, 3, 1});
+        REQUIRE(local_folder->get_stats() == ps_t{130, 1, 3, 1});
+        REQUIRE(folder_entity->get_stats() == es_t{130, 1});
     }
 }
 

@@ -717,7 +717,7 @@ void file_info_t::commit_removal() noexcept {
         }
     }
 
-    auto delta = file_diff_t{.entity_diff = best_changed ? -sz : 0,
+    auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() -sz : 0,
                              .presence_diff = -sz,
                              .max_sequence = own_statistics.max_sequence,
                              .best_presence = new_best,
