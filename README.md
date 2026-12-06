@@ -5,6 +5,8 @@ Sites:
 [notabug](https://notabug.org/basiliscos/syncspirit)
 [gitflic](https://gitflic.ru/project/basiliscos/syncspirit)
 
+[![Featured on LinuxLinks](https://www.linuxlinks.com/badges/linuxlinks-badge-white.png)](https://www.linuxlinks.com/)
+
 `syncspirit` is a continuous file synchronization program, which synchronizes files between devices.
 It is built using the C++ [rotor](https://github.com/basiliscos/cpp-rotor) actor framework. It implements
 the [BEP-protocol](https://docs.syncthing.net/specs/bep-v1.html) for files synchronization, or, 
