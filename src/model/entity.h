@@ -77,7 +77,7 @@ struct SYNCSPIRIT_API entity_t : model::augmentable_t {
     cluster_t &get_cluster() noexcept;
     virtual entity_ptr_t create_child(std::string_view name) noexcept;
     void push_stats(const file_diff_t &diff, presence_t &presence, const changed_devices_t &outdated,
-                    const changed_devices_t &updated) noexcept;
+                    const changed_devices_t &updated, void *custom) noexcept;
 
     inline entities_monitor_t *get_monitor() noexcept {
         auto e = this;

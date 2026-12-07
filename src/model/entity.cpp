@@ -112,7 +112,7 @@ entity_ptr_t entity_t::create_child(std::string_view name) noexcept {
 }
 
 void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const changed_devices_t &outdated,
-                          const changed_devices_t &updated) noexcept {
+                          const changed_devices_t &updated, void *custom) noexcept {
     auto e = this;
     auto p = &presence;
     while (e) {
@@ -127,6 +127,7 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
             p->statistics.cluster_entities--;
         }
         p->statistics.apply(diff);
+        e->notify_update(custom);
         e = e->parent;
         p = p->parent;
     }

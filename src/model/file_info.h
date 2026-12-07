@@ -204,7 +204,7 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     template <typename T> auto &access() noexcept;
     template <typename T> auto &access() const noexcept;
 
-    void commit() noexcept;
+    void commit(void *custom) noexcept;
     void commit_removal() noexcept;
     void recheck(const folder_info_t &folder_info) noexcept;
 

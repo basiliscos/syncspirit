@@ -79,6 +79,7 @@ TEST_CASE("entities & best of presences", "[model]") {
 
     auto local_file = mk_file(local_id, *local_folder);
     local_folder->add_file(*local_file);
+    local_file->commit({});
     auto file_entity = local_file->get_entity();
     REQUIRE(file_entity);
     CHECK(file_entity->get_best() == local_file.get());
@@ -87,16 +88,19 @@ TEST_CASE("entities & best of presences", "[model]") {
     SECTION("same peer file") {
         auto peer_file = mk_file(local_id, *peer_folder);
         peer_folder->add_file(*peer_file);
+        peer_file->commit({});
         CHECK(file_entity->get_best() == local_file.get());
     }
     SECTION("worse peer file") {
         auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 9);
         peer_folder->add_file(*peer_file);
+        peer_file->commit({});
         CHECK(file_entity->get_best() == local_file.get());
     }
     SECTION("better peer file") {
         auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
+        peer_file->commit({});
         CHECK(file_entity->get_best() == peer_file.get());
 
         SECTION("rm peer file") {
@@ -106,12 +110,14 @@ TEST_CASE("entities & best of presences", "[model]") {
             // add again
             auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 12);
             peer_folder->add_file(*peer_file);
+            peer_file->commit({});
             CHECK(file_entity->get_best() == peer_file.get());
         }
     }
     SECTION("updated local") {
         auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
+        peer_file->commit({});
         REQUIRE(file_entity->get_best() == peer_file.get());
 
         auto lf_proto_2 = mk_proto(local_id, *peer_folder, "a.bin", 12);
@@ -119,7 +125,7 @@ TEST_CASE("entities & best of presences", "[model]") {
         assign(uuid, local_file->get_uuid());
         auto lf_file_2 = file_info_t::create(uuid, lf_proto_2, local_folder).value();
         local_file->update(*lf_file_2);
-        local_file->commit();
+        local_file->commit({});
         CHECK(file_entity->get_best() == local_file.get());
     }
 }
@@ -182,6 +188,7 @@ TEST_CASE("stats", "[model]") {
         f->mark_local(false);
         if (add) {
             folder_info.add_file(*f);
+            f->commit({});
         }
         return f;
     };
@@ -268,7 +275,7 @@ TEST_CASE("stats", "[model]") {
 
         auto f_12_new = copy_file(*f_12, 30);
         f_12->update(*f_12_new);
-        f_12->commit();
+        f_12->commit({});
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
@@ -285,7 +292,7 @@ TEST_CASE("stats", "[model]") {
 
         f_12->mark_local_available(0);
         f_12->mark_local(true);
-        f_12->commit();
+        f_12->commit({});
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
         REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
@@ -322,7 +329,7 @@ TEST_CASE("stats", "[model]") {
 
         auto fl_2 = copy_file(*fl_1, 130);
         fl_1->update(*fl_2);
-        fl_1->commit();
+        fl_1->commit({});
         REQUIRE(file_entity->get_best() == fl_1.get());
         REQUIRE(file_entity->get_stats() == es_t{130, 1});
         REQUIRE(fl_1->get_stats() == ps_t{130, 3, 1, 1, 0});
@@ -332,7 +339,7 @@ TEST_CASE("stats", "[model]") {
 
         auto fp_2 = copy_file(*fp_1, 220);
         fp_1->update(*fp_2);
-        fp_1->commit();
+        fp_1->commit({});
         REQUIRE(file_entity->get_best() == fp_1.get());
         REQUIRE(file_entity->get_stats() == es_t{220, 1});
         REQUIRE(fp_1->get_stats() == ps_t{220, 4, 1, 1, 0});
@@ -357,7 +364,7 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
         dir_1->mark_local(true);
-        dir_1->commit();
+        dir_1->commit({});
         REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
         REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1, 1});
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
@@ -375,7 +382,7 @@ TEST_CASE("stats", "[model]") {
 
         f_11->mark_local_available(0);
         f_11->mark_local(true);
-        f_11->commit();
+        f_11->commit({});
         REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 1});
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
         REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 2});
@@ -394,7 +401,7 @@ TEST_CASE("stats", "[model]") {
 
         f_12->mark_local_available(0);
         f_12->mark_local(true);
-        f_12->commit();
+        f_12->commit({});
         REQUIRE(f_12->get_stats() == ps_t{150, 3, 1, 1, 1});
         REQUIRE(f_12->get_entity()->get_stats() == es_t{150, 1});
         REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 3});
@@ -403,7 +410,7 @@ TEST_CASE("stats", "[model]") {
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
 
         dir_1->mark_local(false);
-        dir_1->commit();
+        dir_1->commit({});
         REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
         REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 2});
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});

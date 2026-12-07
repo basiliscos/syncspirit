@@ -42,8 +42,8 @@ auto remove_folder_infos_t::apply_impl(apply_controller_t &controller, void *cus
                 iterator->on_remove(folder_info);
             }
         }
-
         folder->remove_presense(*folder_info);
+        folder->notify_update(custom);
     }
     return applicator_t::apply_sibling(controller, custom);
 }

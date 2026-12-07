@@ -108,11 +108,13 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             file_peer->assign_block(bi_1.get(), 0);
             file_peer->assign_block(bi_2.get(), 1);
             fi_peer->add_file(*file_peer);
+            file_peer->commit({});
 
             test::append_block(pr_file_2, "12345");
             auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file_2, fi_my).value();
             file_my->assign_block(bi_1.get(), 0);
             fi_my->add_file(*file_my);
+            file_my->commit({});
 
             REQUIRE(builder.unshare_folder(*fi_peer).apply());
             REQUIRE(!folder->get_folder_info(*peer_device));

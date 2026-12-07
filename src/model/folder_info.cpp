@@ -142,7 +142,6 @@ void folder_info_t::add_file(file_info_t &file_info) noexcept {
     auto filename = path->get_filename();
     parent->get_entity()->get_or_create_child(filename);
     parent->add_child(&file_info, filename);
-    file_info.commit();
 }
 
 void folder_info_t::serialize(db::FolderInfo &storage) const noexcept {

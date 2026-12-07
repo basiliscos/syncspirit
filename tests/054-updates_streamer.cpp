@@ -64,6 +64,7 @@ TEST_CASE("updates_streamer", "[model]") {
 
         auto f = file_info_t::create(sequencer->next_uuid(), pr_file, my_folder).value();
         my_folder->add_file(*f);
+        f->commit({});
         return f;
     };
 
@@ -153,7 +154,7 @@ TEST_CASE("updates_streamer", "[model]") {
         auto streamer = model::updates_streamer_t(*cluster, *peer_device);
 
         f1->set_sequence(++seq);
-        f1->commit();
+        f1->commit({});
 
         streamer.on_update(*f1, *my_folder);
 

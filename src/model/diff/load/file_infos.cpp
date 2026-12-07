@@ -48,6 +48,7 @@ auto file_infos_t::apply_impl(apply_controller_t &controller, void *custom) cons
             fi->assign_block(block.get(), i);
         }
         folder_info->add_file(*fi);
+        fi->commit(custom);
     }
     return applicator_t::apply_sibling(controller, custom);
 }

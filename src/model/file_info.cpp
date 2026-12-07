@@ -622,7 +622,7 @@ void file_info_t::update(const file_info_t &other) noexcept {
     features = (other.features & ~LOCAL_FLAGS) | (features & LOCAL_FLAGS);
 }
 
-void file_info_t::commit() noexcept {
+void file_info_t::commit(void *custom) noexcept {
     auto buffer = std::array<std::byte, 512>();
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
@@ -689,7 +689,7 @@ void file_info_t::commit() noexcept {
                              .availability = availability};
 
     auto updated = entity_t::changed_devices_t(allocator);
-    entity->push_stats(delta, *this, outdated, updated);
+    entity->push_stats(delta, *this, outdated, updated, custom);
     if (!(features & F::file)) {
         content.non_file.stat_availability += static_cast<std::int8_t>(availability);
     }
@@ -743,7 +743,7 @@ void file_info_t::commit_removal() noexcept {
                              .presence_new = false,
                              .entity_best = true,
                              .availability = availability};
-    entity->push_stats(delta, *this, outdated, updated);
+    entity->push_stats(delta, *this, outdated, updated, nullptr);
 }
 
 utils::poly_path_view_t file_info_t::make_conflicting_name(const utils::allocator_t &allocator) const noexcept {

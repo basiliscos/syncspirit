@@ -83,20 +83,23 @@ auto update_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
             }
         }
         auto prev_file = folder_info->get_by_path(*file->get_name());
+        bool do_commit = true;
         if (prev_file) {
             auto prev_seq = prev_file->get_sequence();
             auto new_seq = file->get_sequence();
             if (prev_seq < new_seq) {
                 prev_file->update(*file);
                 file = std::move(prev_file);
-                file->commit();
-                file->notify_update(custom);
             } else if (prev_seq == new_seq) {
+                do_commit = false;
                 LOG_TRACE(log, "update_folder_t, apply(); skipping update for '{}', seq. {}", new_seq, *file);
             }
         } else {
             folder_info->add_file(*file);
         }
+        if (do_commit) {
+            file->commit(custom);
+        };
         if (folder_info == cache_folder && file->is_dir()) {
             folder_info->get_seen_dirs().erase(file->get_name());
         }

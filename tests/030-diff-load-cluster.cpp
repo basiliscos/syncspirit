@@ -349,6 +349,7 @@ TEST_CASE("loading cluster (file info + block)", "[model]") {
             CHECK(target->iterate_blocks().get_total() == 11ul);
             CHECK(target->get_size() == 55ul);
             folder_info->add_file(*fi);
+            fi->commit({});
         }
 
         SECTION("via diff") {
