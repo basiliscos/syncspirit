@@ -11,7 +11,7 @@ namespace syncspirit::fltk {
 augmentation_t::augmentation_t(tree_item_t *owner_) : owner{owner_} {}
 
 void augmentation_t::on_update(void *custom) noexcept {
-    if (owner) {
+    if (owner && custom) {
         auto ctx = static_cast<model::payload::apply_context_t *>(custom);
         auto monitor = static_cast<updates_monitor_t *>(ctx->custom_payload);
         if (monitor) {
