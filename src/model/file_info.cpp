@@ -592,16 +592,12 @@ void file_info_t::update(const file_info_t &other) noexcept {
     }
 
     if (!prev_file && new_file) {
-        auto prev_availability = content.non_file.stat_availability;
         content.non_file.~size_less_t();
         new (&content.file) size_full_t();
-        statistics.available_entities = prev_availability;
     }
     if (prev_file && !new_file) {
-        auto prev_availability = static_cast<std::int8_t>(statistics.available_entities);
         content.file.~size_full_t();
         new (&content.non_file) size_less_t();
-        content.non_file.stat_availability = prev_availability;
     }
 
     if (new_file) {
@@ -630,13 +626,11 @@ void file_info_t::commit(void *custom) noexcept {
 
     auto reported_sz = std::int64_t{0};
     auto reported_entity_sz = std::int64_t{0};
-    auto reported_available = std::int32_t{0};
+    auto reported_available = std::int32_t{statistics.own_available_flag ? 1 : 0};
+    auto reported_cluster_entities = ::int32_t{statistics.own_cluster_flag ? 1 : 0};
     if (features & F::file) {
         reported_sz = statistics.size;
         reported_entity_sz = entity->statistics.size;
-        reported_available = statistics.available_entities;
-    } else {
-        reported_available = static_cast<std::int32_t>(content.non_file.stat_availability);
     }
     assert(reported_available < 2);
     assert(reported_available >= 0);
@@ -653,21 +647,25 @@ void file_info_t::commit(void *custom) noexcept {
     // pass 1: find best
     auto &presences = entity->get_presences();
     for (auto &p : presences) {
-        auto candidate = static_cast<file_info_t *>(p.get());
-        auto r = model::compare(*entity_best, *candidate, utils::default_comparator);
-        if (r < 0) {
-            entity_best = candidate;
+        if (p != this) {
+            auto candidate = static_cast<file_info_t *>(p.get());
+            auto r = model::compare(*entity_best, *candidate, utils::default_comparator);
+            if (r < 0) {
+                entity_best = candidate;
+            }
         }
     }
 
     auto &best_version = entity_best->get_version();
     auto entity_diff = std::int64_t{0};
-    auto local_best = presences.size() == 1 && new_presence;
+    auto local_best = best_version.identical_to(version);
     //  pass 2: dec previously best
     auto outdated = entity_t::changed_devices_t(allocator);
+    if (statistics.own_outdated_flag && statistics.own_cluster_flag) {
+        outdated.push_back(device);
+    }
     if (prev_best && !best_version.identical_to(prev_best->get_version())) {
         entity_diff = sz - prev_best->get_size();
-        local_best = true;
         for (auto &p : presences) {
             auto device = p->get_device();
             auto f = static_cast<file_info_t *>(p.get());
@@ -678,21 +676,22 @@ void file_info_t::commit(void *custom) noexcept {
     }
 
     auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - reported_entity_sz : 0;
-    auto availability = (is_locally_available() && is_local() ? 1 : 0) - reported_available;
+    auto availability = (is_locally_available() && is_local() ? 1 : 0);
+    auto availability_diff = availability - reported_available;
     auto delta = file_diff_t{.entity_diff = entity_sz_diff,
                              .presence_diff = sz_diff,
                              .max_sequence = max_sequence,
                              .best_presence = entity_best,
                              .entity_new = new_entity,
                              .presence_new = new_presence,
-                             .entity_best = local_best,
-                             .availability = availability};
+                             .entity_new_best = local_best,
+                             .availability = availability_diff};
 
     auto updated = entity_t::changed_devices_t(allocator);
+    updated.push_back(device);
     entity->push_stats(delta, *this, outdated, updated, custom);
-    if (!(features & F::file)) {
-        content.non_file.stat_availability += static_cast<std::int8_t>(availability);
-    }
+    statistics.own_outdated_flag = 1;
+    statistics.own_available_flag = availability;
 }
 
 void file_info_t::commit_removal() noexcept {
@@ -741,7 +740,7 @@ void file_info_t::commit_removal() noexcept {
                              .best_presence = new_best,
                              .entity_new = false,
                              .presence_new = false,
-                             .entity_best = true,
+                             .entity_new_best = true,
                              .availability = availability};
     entity->push_stats(delta, *this, outdated, updated, nullptr);
 }

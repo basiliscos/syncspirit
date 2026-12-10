@@ -117,23 +117,33 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
     auto p = &presence;
     while (e) {
         e->statistics.apply(diff);
+        assert(e->statistics.size >= 0);
         auto &presences = e->get_presences();
-        for (auto device : updated) {
-            auto p = e->get_presence(device);
-            p->statistics.cluster_entities++;
-        }
         for (auto device : outdated) {
-            auto p = e->get_presence(device);
-            p->statistics.cluster_entities--;
+            auto c = e->get_presence(device);
+            c->statistics.cluster_entities--;
+            if (p == &presence) {
+                c->statistics.own_cluster_flag = 0;
+            }
+        }
+        for (auto device : updated) {
+            auto c = e->get_presence(device);
+            c->statistics.cluster_entities++;
+            if (p == &presence) {
+                c->statistics.own_cluster_flag = 1;
+            }
         }
         p->statistics.apply(diff);
+        assert(p->statistics.size >= 0);
+        assert(p->statistics.cluster_entities <= p->statistics.entities);
         e->notify_update(custom);
         e = e->parent;
         p = p->parent;
     }
-    if (diff.entity_best && parent) {
+    if (diff.entity_new_best && parent) {
         best = diff.best_presence;
     }
+
     if (presence.features & F::file) {
         assert(presence.statistics.available_entities <= 1);
         assert(presence.statistics.entities <= 1);

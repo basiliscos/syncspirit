@@ -218,7 +218,6 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     struct size_less_t {
         ~size_less_t();
         string_t symlink_target;
-        std::int8_t stat_availability = 0;
     };
 
     union content_t {

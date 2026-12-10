@@ -14,7 +14,6 @@ using namespace syncspirit::test;
 using F = model::presence_t::features_t;
 using FT = proto::FileInfoType;
 using es_t = model::entity_stats_t;
-using ps_t = model::presence_stats_t;
 
 using Catch::Matchers::Matches;
 
@@ -22,10 +21,11 @@ namespace Catch {
 template <> struct StringMaker<es_t> {
     static std::string convert(const es_t &value) { return fmt::format("e: {}/{}", value.entities, value.size); }
 };
-template <> struct StringMaker<ps_t> {
+template <> struct StringMaker<presence_stats_t> {
     static std::string convert(const presence_stats_t &value) {
-        return fmt::format("p: {}/{}, seq.: {}, cluster: {}, avail: {} ", value.size, value.entities,
-                           value.max_sequence, value.cluster_entities, value.available_entities);
+        return fmt::format("p[{}{}{}] {}/{}, seq.: {}, cluster: {}, avail: {} ", (value.own_available_flag ? "A" : "-"),
+                           (value.own_cluster_flag ? "C" : "-"), (value.own_outdated_flag ? "O" : "-"), value.size,
+                           value.entities, value.max_sequence, value.cluster_entities, value.available_entities);
     }
 };
 } // namespace Catch
@@ -83,42 +83,42 @@ TEST_CASE("entities & best of presences", "[model]") {
     auto file_entity = local_file->get_entity();
     REQUIRE(file_entity);
     CHECK(file_entity->get_best() == local_file.get());
-    CHECK(file_entity->get_best() == local_file.get());
 
     SECTION("same peer file") {
         auto peer_file = mk_file(local_id, *peer_folder);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
-        CHECK(file_entity->get_best() == local_file.get());
+        CHECK(file_entity->is_best(*local_file));
     }
     SECTION("worse peer file") {
         auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 9);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
-        CHECK(file_entity->get_best() == local_file.get());
+        CHECK(file_entity->is_best(*local_file));
     }
     SECTION("better peer file") {
         auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
-        CHECK(file_entity->get_best() == peer_file.get());
+        CHECK(file_entity->get_best()->get_version().identical_to(peer_file->get_version()));
+        CHECK(file_entity->is_best(*peer_file));
 
         SECTION("rm peer file") {
             peer_file->forget_presence();
-            CHECK(file_entity->get_best() == local_file.get());
+            CHECK(file_entity->is_best(*local_file));
 
             // add again
             auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 12);
             peer_folder->add_file(*peer_file);
             peer_file->commit({});
-            CHECK(file_entity->get_best() == peer_file.get());
+            CHECK(file_entity->is_best(*peer_file));
         }
     }
     SECTION("updated local") {
         auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
-        REQUIRE(file_entity->get_best() == peer_file.get());
+        CHECK(file_entity->is_best(*peer_file));
 
         auto lf_proto_2 = mk_proto(local_id, *peer_folder, "a.bin", 12);
         bu::uuid uuid;
@@ -126,11 +126,18 @@ TEST_CASE("entities & best of presences", "[model]") {
         auto lf_file_2 = file_info_t::create(uuid, lf_proto_2, local_folder).value();
         local_file->update(*lf_file_2);
         local_file->commit({});
-        CHECK(file_entity->get_best() == local_file.get());
+        CHECK(file_entity->is_best(*local_file));
     }
 }
 
-TEST_CASE("stats", "[model]") {
+enum OwnFlags : std::uint32_t {
+    none = 0,
+    cluster = 1 << 0,
+    available = 1 << 1,
+};
+
+TEST_CASE("entity/presense stats", "[model]") {
+    using F = OwnFlags;
     auto local_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
     auto local_device = device_t::create(local_id, "my-device").value();
     auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
@@ -200,6 +207,21 @@ TEST_CASE("stats", "[model]") {
                             bool add = true) -> model::file_info_ptr_t {
         return mk_file(name, peer_id, *peer_folder, size, type, add);
     };
+    auto mk_stats = [](std::int64_t size, std::int64_t max_sequence, std::int32_t entities,
+                       std::int32_t cluster_entities, std::int32_t available_entities,
+                       std::uint32_t flags = OwnFlags::cluster) -> presence_stats_t {
+        auto ps = presence_stats_t{size, max_sequence, entities, cluster_entities, available_entities};
+        if (flags & OwnFlags::cluster) {
+            ps.own_cluster_flag = 1;
+        }
+        if (flags & OwnFlags::available) {
+            ps.own_available_flag = 1;
+        }
+        if (flags) {
+            ps.own_outdated_flag = 1;
+        }
+        return ps;
+    };
     auto copy_file = [&](model::file_info_t &source, std::int64_t new_size) {
         auto type = model::file_info_t::as_type(source.get_type());
         auto &fi = *source.get_folder_info();
@@ -220,121 +242,166 @@ TEST_CASE("stats", "[model]") {
     SECTION("local device") {
         auto dir_1 = mk_local_file("dir_1");
         REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
-        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(0, 1, 1, 1, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 1, 1, 1, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
         auto f_11 = mk_local_file("dir_1/f11", 100, FT::FILE);
         REQUIRE(f_11->get_entity()->get_best() == f_11.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(100, 2, 2, 2, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{100, 2, 2, 2, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 2, 2, 2, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
 
         auto dir_2 = mk_local_file("dir_2");
         REQUIRE(dir_2->get_entity()->get_best() == dir_2.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(100, 2, 2, 2, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
-        REQUIRE(dir_2->get_stats() == ps_t{0, 3, 1, 1, 0});
+        REQUIRE(dir_2->get_stats() == mk_stats(0, 3, 1, 1, 0));
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{100, 3, 3, 3, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 3, 3, 3, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 3});
 
         auto f_21 = mk_local_file("dir_2/f21", 10, FT::FILE);
         REQUIRE(f_21->get_entity()->get_best() == f_21.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(f_21->get_stats() == ps_t{10, 4, 1, 1, 0});
+        REQUIRE(f_21->get_stats() == mk_stats(10, 4, 1, 1, 0));
         REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(100, 2, 2, 2, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
-        REQUIRE(dir_2->get_stats() == ps_t{10, 4, 2, 2, 0});
+        REQUIRE(dir_2->get_stats() == mk_stats(10, 4, 2, 2, 0));
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{110, 4, 4, 4, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(110, 4, 4, 4, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{110, 4});
 
         auto f_12 = mk_local_file("dir_1/f12", 40, FT::FILE);
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(f_12->get_stats() == ps_t{40, 5, 1, 1, 0});
+        REQUIRE(f_12->get_stats() == mk_stats(40, 5, 1, 1, 0));
         REQUIRE(f_12->get_entity()->get_stats() == es_t{40, 1});
-        REQUIRE(f_21->get_stats() == ps_t{10, 4, 1, 1, 0});
+        REQUIRE(f_21->get_stats() == mk_stats(10, 4, 1, 1, 0));
         REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{140, 5, 3, 3, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(140, 5, 3, 3, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{140, 3});
-        REQUIRE(dir_2->get_stats() == ps_t{10, 4, 2, 2, 0});
+        REQUIRE(dir_2->get_stats() == mk_stats(10, 4, 2, 2, 0));
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{150, 5, 5, 5, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(150, 5, 5, 5, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{150, 5});
 
         auto f_12_new = copy_file(*f_12, 30);
         f_12->update(*f_12_new);
         f_12->commit({});
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(f_12->get_stats() == ps_t{30, 6, 1, 1, 0});
+        REQUIRE(f_12->get_stats() == mk_stats(30, 6, 1, 1, 0));
         REQUIRE(f_12->get_entity()->get_stats() == es_t{30, 1});
-        REQUIRE(f_21->get_stats() == ps_t{10, 4, 1, 1, 0});
+        REQUIRE(f_21->get_stats() == mk_stats(10, 4, 1, 1, 0));
         REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{130, 6, 3, 3, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(130, 6, 3, 3, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{130, 3});
-        REQUIRE(dir_2->get_stats() == ps_t{10, 4, 2, 2});
+        REQUIRE(dir_2->get_stats() == mk_stats(10, 4, 2, 2, 0));
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{140, 6, 5, 5, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(140, 6, 5, 5, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{140, 5});
 
         f_12->mark_local_available(0);
         f_12->mark_local(true);
         f_12->commit({});
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(f_12->get_stats() == ps_t{30, 6, 1, 1, 1});
+        REQUIRE(f_12->get_stats() == mk_stats(30, 6, 1, 1, 1, F::available | F::cluster));
         REQUIRE(f_12->get_entity()->get_stats() == es_t{30, 1});
-        REQUIRE(f_21->get_stats() == ps_t{10, 4, 1, 1, 0});
+        REQUIRE(f_21->get_stats() == mk_stats(10, 4, 1, 1, 0));
         REQUIRE(f_21->get_entity()->get_stats() == es_t{10, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{130, 6, 3, 3, 1});
+        REQUIRE(dir_1->get_stats() == mk_stats(130, 6, 3, 3, 1));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{130, 3});
-        REQUIRE(dir_2->get_stats() == ps_t{10, 4, 2, 2});
+        REQUIRE(dir_2->get_stats() == mk_stats(10, 4, 2, 2, 0));
         REQUIRE(dir_2->get_entity()->get_stats() == es_t{10, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{140, 6, 5, 5, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(140, 6, 5, 5, 1, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{140, 5});
     }
 
-    SECTION("peer vs local") {
+    SECTION("idempotent") {
+        auto f_11 = mk_local_file("f11", 100, FT::FILE);
+        REQUIRE(f_11->get_entity()->get_best() == f_11.get());
+        REQUIRE(f_11->get_stats() == mk_stats(100, 1, 1, 1, 0));
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 1});
+
+        f_11->commit({});
+        REQUIRE(f_11->get_entity()->get_best() == f_11.get());
+        REQUIRE(f_11->get_stats() == mk_stats(100, 1, 1, 1, 0));
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 1});
+
+        f_11->mark_local_available(0);
+        f_11->mark_local(true);
+        f_11->commit({});
+        REQUIRE(f_11->get_entity()->get_best() == f_11.get());
+        REQUIRE(f_11->get_stats() == mk_stats(100, 1, 1, 1, 1, F::available | F::cluster));
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 1, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 1});
+
+        f_11->commit({});
+        REQUIRE(f_11->get_entity()->get_best() == f_11.get());
+        REQUIRE(f_11->get_stats() == mk_stats(100, 1, 1, 1, 1, F::available | F::cluster));
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 1, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 1});
+
+        f_11->mark_local(false);
+        f_11->commit({});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 1, 1, 1, 0));
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 1});
+
+        f_11->commit({});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 1, 1, 1, 0));
+        REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 1});
+    }
+
+    SECTION("local vs peer file") {
         auto folder_entity = local_folder->get_entity();
         auto fl_1 = mk_local_file("file.bin", 100, FT::FILE);
         auto file_entity = fl_1->get_entity();
         REQUIRE(file_entity->get_best() == fl_1.get());
         REQUIRE(file_entity->get_stats() == es_t{100, 1});
-        REQUIRE(fl_1->get_stats() == ps_t{100, 1, 1, 1, 0});
-        REQUIRE(peer_folder->get_stats() == ps_t{0, 0, 0, 0, 0});
-        REQUIRE(local_folder->get_stats() == ps_t{100, 1, 1, 1, 0});
+        REQUIRE(fl_1->get_stats() == mk_stats(100, 1, 1, 1, 0));
+        REQUIRE(peer_folder->get_stats() == mk_stats(0, 0, 0, 0, 0, F::none));
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 1, 0, F::none));
         REQUIRE(folder_entity->get_stats() == es_t{100, 1});
 
         auto fp_1 = mk_peer_file("file.bin", 200, FT::FILE);
         REQUIRE(file_entity->get_best() == fp_1.get());
-        REQUIRE(fp_1->get_stats() == ps_t{200, 2, 1, 1, 0});
+        REQUIRE(fp_1->get_stats() == mk_stats(200, 2, 1, 1, 0));
         REQUIRE(fp_1->get_entity()->get_stats() == es_t{200, 1});
-        REQUIRE(peer_folder->get_stats() == ps_t{200, 2, 1, 1, 0});
-        REQUIRE(local_folder->get_stats() == ps_t{100, 1, 1, 0, 0});
+        REQUIRE(peer_folder->get_stats() == mk_stats(200, 2, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 1, 1, 0, 0, F::none));
         REQUIRE(folder_entity->get_stats() == es_t{200, 1});
 
         auto fl_2 = copy_file(*fl_1, 130);
         fl_1->update(*fl_2);
         fl_1->commit({});
-        REQUIRE(file_entity->get_best() == fl_1.get());
+        REQUIRE(file_entity->is_best(*fl_1));
         REQUIRE(file_entity->get_stats() == es_t{130, 1});
-        REQUIRE(fl_1->get_stats() == ps_t{130, 3, 1, 1, 0});
-        REQUIRE(peer_folder->get_stats() == ps_t{200, 2, 1, 0});
-        REQUIRE(local_folder->get_stats() == ps_t{130, 3, 1, 1, 0});
+        REQUIRE(fl_1->get_stats() == mk_stats(130, 3, 1, 1, 0));
+        REQUIRE(peer_folder->get_stats() == mk_stats(200, 2, 1, 0, 0, F::none));
+        REQUIRE(local_folder->get_stats() == mk_stats(130, 3, 1, 1, 0, F::none));
         REQUIRE(folder_entity->get_stats() == es_t{130, 1});
 
         auto fp_2 = copy_file(*fp_1, 220);
@@ -342,79 +409,109 @@ TEST_CASE("stats", "[model]") {
         fp_1->commit({});
         REQUIRE(file_entity->get_best() == fp_1.get());
         REQUIRE(file_entity->get_stats() == es_t{220, 1});
-        REQUIRE(fp_1->get_stats() == ps_t{220, 4, 1, 1, 0});
-        REQUIRE(peer_folder->get_stats() == ps_t{220, 4, 1, 1, 0});
-        REQUIRE(local_folder->get_stats() == ps_t{130, 3, 1, 0, 0});
+        REQUIRE(fp_1->get_stats() == mk_stats(220, 4, 1, 1, 0));
+        REQUIRE(peer_folder->get_stats() == mk_stats(220, 4, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_stats() == mk_stats(130, 3, 1, 0, 0, F::none));
         REQUIRE(folder_entity->get_stats() == es_t{220, 1});
 
         fp_1->forget_presence();
         REQUIRE(file_entity->get_best() == fl_1.get());
         REQUIRE(file_entity->get_stats() == es_t{130, 1});
-        REQUIRE(fl_1->get_stats() == ps_t{130, 3, 1, 1, 0});
-        REQUIRE(local_folder->get_stats() == ps_t{130, 3, 1, 1, 0});
+        REQUIRE(fl_1->get_stats() == mk_stats(130, 3, 1, 1, 0));
+        REQUIRE(local_folder->get_stats() == mk_stats(130, 3, 1, 1, 0, F::none));
         REQUIRE(folder_entity->get_stats() == es_t{130, 1});
+    }
+
+    SECTION("peer vs local file (identical versions)") {
+        auto folder_entity = local_folder->get_entity();
+
+        auto fp_1 = mk_peer_file("file.bin", 200, FT::FILE);
+        auto file_entity = fp_1->get_entity();
+        REQUIRE(file_entity->get_best() == fp_1.get());
+        REQUIRE(fp_1->get_stats() == mk_stats(200, 1, 1, 1, 0));
+        REQUIRE(fp_1->get_entity()->get_stats() == es_t{200, 1});
+        REQUIRE(peer_folder->get_stats() == mk_stats(200, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 0, 0, 0, 0, F::none));
+        REQUIRE(folder_entity->get_stats() == es_t{200, 1});
+
+        auto fp_proto_1 = fp_1->as_proto(true);
+        proto::set_sequence(fp_proto_1, sequence++);
+        auto fl_1 = file_info_t::create(sequencer->next_uuid(), fp_proto_1, local_folder).value();
+        auto bi = const_cast<model::block_info_t *>(fp_1->iterate_blocks(0).next());
+        fl_1->assign_block(bi, 0);
+        fl_1->mark_local(false);
+        local_folder->add_file(*fl_1);
+        fl_1->commit({});
+
+        REQUIRE(file_entity->get_best()->get_version().identical_to(fl_1->get_version()));
+        REQUIRE(file_entity->get_best()->get_version().identical_to(fp_1->get_version()));
+        REQUIRE(file_entity->get_stats() == es_t{200, 1});
+        REQUIRE(fl_1->get_stats() == mk_stats(200, 2, 1, 1, 0));
+        REQUIRE(peer_folder->get_stats() == mk_stats(200, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_stats() == mk_stats(200, 2, 1, 1, 0, F::none));
+        REQUIRE(folder_entity->get_stats() == es_t{200, 1});
     }
 
     SECTION("local availability") {
         auto dir_1 = mk_local_file("dir_1");
         REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
-        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1, 0});
+        REQUIRE(dir_1->get_stats() == mk_stats(0, 1, 1, 1, 0));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1, 0});
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 1, 1, 1, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
         dir_1->mark_local(true);
         dir_1->commit({});
         REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
-        REQUIRE(dir_1->get_stats() == ps_t{0, 1, 1, 1, 1});
+        REQUIRE(dir_1->get_stats() == mk_stats(0, 1, 1, 1, 1, F::available | F::cluster));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{0, 1});
-        REQUIRE(local_folder->get_stats() == ps_t{0, 1, 1, 1, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 1, 1, 1, 1, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
 
         auto f_11 = mk_local_file("dir_1/f11", 100, FT::FILE);
         REQUIRE(f_11->get_entity()->get_best() == f_11.get());
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 0});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 0));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 1});
+        REQUIRE(dir_1->get_stats() == mk_stats(100, 2, 2, 2, 1, F::available | F::cluster));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{100, 2, 2, 2, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 2, 2, 2, 1, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
 
         f_11->mark_local_available(0);
         f_11->mark_local(true);
         f_11->commit({});
-        REQUIRE(f_11->get_stats() == ps_t{100, 2, 1, 1, 1});
+        REQUIRE(f_11->get_stats() == mk_stats(100, 2, 1, 1, 1, F::available | F::cluster));
         REQUIRE(f_11->get_entity()->get_stats() == es_t{100, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{100, 2, 2, 2, 2});
+        REQUIRE(dir_1->get_stats() == mk_stats(100, 2, 2, 2, 2, F::available | F::cluster));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{100, 2});
-        REQUIRE(local_folder->get_stats() == ps_t{100, 2, 2, 2, 2});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 2, 2, 2, 2, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
 
         auto f_12 = mk_local_file("dir_1/f12", 150, FT::FILE);
         REQUIRE(f_12->get_entity()->get_best() == f_12.get());
-        REQUIRE(f_12->get_stats() == ps_t{150, 3, 1, 1, 0});
+        REQUIRE(f_12->get_stats() == mk_stats(150, 3, 1, 1, 0));
         REQUIRE(f_12->get_entity()->get_stats() == es_t{150, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(dir_1->get_stats() == mk_stats(250, 3, 3, 3, 2, F::available | F::cluster));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});
-        REQUIRE(local_folder->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(local_folder->get_stats() == mk_stats(250, 3, 3, 3, 2, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
 
         f_12->mark_local_available(0);
         f_12->mark_local(true);
         f_12->commit({});
-        REQUIRE(f_12->get_stats() == ps_t{150, 3, 1, 1, 1});
+        REQUIRE(f_12->get_stats() == mk_stats(150, 3, 1, 1, 1, F::available | F::cluster));
         REQUIRE(f_12->get_entity()->get_stats() == es_t{150, 1});
-        REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 3});
+        REQUIRE(dir_1->get_stats() == mk_stats(250, 3, 3, 3, 3, F::available | F::cluster));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});
-        REQUIRE(local_folder->get_stats() == ps_t{250, 3, 3, 3, 3});
+        REQUIRE(local_folder->get_stats() == mk_stats(250, 3, 3, 3, 3, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
 
         dir_1->mark_local(false);
         dir_1->commit({});
         REQUIRE(dir_1->get_entity()->get_best() == dir_1.get());
-        REQUIRE(dir_1->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(dir_1->get_stats() == mk_stats(250, 3, 3, 3, 2, F::cluster));
         REQUIRE(dir_1->get_entity()->get_stats() == es_t{250, 3});
-        REQUIRE(local_folder->get_stats() == ps_t{250, 3, 3, 3, 2});
+        REQUIRE(local_folder->get_stats() == mk_stats(250, 3, 3, 3, 2, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
     }
 }
