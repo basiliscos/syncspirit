@@ -45,7 +45,6 @@ struct folder_context_t : boost::intrusive_ref_counter<folder_context_t, boost::
     int process(suspend_scan_t &item, stack_context_t &ctx) noexcept;
     int process(unsuspend_scan_t &, stack_context_t &ctx) noexcept;
     int process(child_ready_t &info, stack_context_t &ctx) noexcept;
-    int process(undo_child_ready_t &info, stack_context_t &ctx) noexcept;
     int process(hash_existing_file_ptr_t &item, stack_context_t &ctx) noexcept;
     int process(hash_new_file_ptr_t &item, stack_context_t &ctx) noexcept;
     int process(hash_incomplete_file_ptr_t &item, stack_context_t &ctx) noexcept;
@@ -83,7 +82,7 @@ struct folder_context_t : boost::intrusive_ref_counter<folder_context_t, boost::
 using folder_context_ptr_t = boost::intrusive_ptr<folder_context_t>;
 using unexamined_items_t = std::vector<stack_item_t>;
 
-folder_context_ptr_t make_context(model::folder_info_ptr_t local_folder, std::string_view start_subdir,
+folder_context_ptr_t make_context(model::folder_info_ptr_t local_folder, const utils::path_base_t &,
                                   bool recurse) noexcept;
 
 folder_context_ptr_t make_context(model::folder_info_ptr_t local_folder, unexamined_items_t items) noexcept;

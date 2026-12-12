@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2024-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "synchronization_start.h"
 #include "model/cluster.h"
@@ -18,7 +18,7 @@ auto synchronization_start_t::apply_impl(apply_controller_t &controller, void *c
     auto folder = cluster.get_folders().by_id(folder_id);
     if (folder) {
         folder->adjust_synchronization(1);
-        folder->notify_update();
+        folder->notify_update(custom);
     }
     auto r = applicator_t::apply_sibling(controller, custom);
     return r;

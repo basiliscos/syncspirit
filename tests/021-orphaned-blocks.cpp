@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "test-utils.h"
-#include "access.h"
 #include "model/device.h"
 #include "model/cluster.h"
 #include "model/misc/orphaned_blocks.h"
@@ -51,9 +50,9 @@ TEST_CASE("orphaned blocks, all removed for single file", "[model]") {
         auto bi2 = model::block_info_t::create(b2).value();
 
         REQUIRE(builder.local_update("fid", pr_file).apply());
-        auto &folder_infos = cluster->get_folders().by_id("fid")->get_folder_infos();
-        auto &file_infos = folder_infos.by_device(*my_device)->get_file_infos();
-        auto file = file_infos.by_name("a.txt");
+        auto folder = cluster->get_folders().by_id("fid");
+        auto fi = folder->get_folder_info(*my_device);
+        auto file = fi->get_by_path(utils::path_t::make_generic("a.txt"));
         REQUIRE(file);
 
         auto orphans = model::orphaned_blocks_t();
@@ -87,9 +86,9 @@ TEST_CASE("orphaned blocks, all removed for single file", "[model]") {
         auto bi = model::block_info_t::create(b1).value();
 
         REQUIRE(builder.local_update("fid", pr_file).apply());
-        auto &folder_infos = cluster->get_folders().by_id("fid")->get_folder_infos();
-        auto &file_infos = folder_infos.by_device(*my_device)->get_file_infos();
-        auto file = file_infos.by_name("a.txt");
+        auto folder = cluster->get_folders().by_id("fid");
+        auto fi = folder->get_folder_info(*my_device);
+        auto file = fi->get_by_path(utils::path_t::make_generic("a.txt"));
         REQUIRE(file);
 
         auto orphans = model::orphaned_blocks_t();
@@ -154,10 +153,10 @@ TEST_CASE("orphaned blocks, all removed for single file", "[model]") {
         REQUIRE(builder.local_update("fid", pr_file_1).apply());
         REQUIRE(builder.local_update("fid", pr_file_2).apply());
 
-        auto &folder_infos = cluster->get_folders().by_id("fid")->get_folder_infos();
-        auto &file_infos = folder_infos.by_device(*my_device)->get_file_infos();
-        auto file_1 = file_infos.by_name("a.txt");
-        auto file_2 = file_infos.by_name("b.txt");
+        auto folder = cluster->get_folders().by_id("fid");
+        auto fi = folder->get_folder_info(*my_device);
+        auto file_1 = fi->get_by_path(utils::path_t::make_generic("a.txt"));
+        auto file_2 = fi->get_by_path(utils::path_t::make_generic("b.txt"));
         REQUIRE(file_1);
         REQUIRE(file_2);
 

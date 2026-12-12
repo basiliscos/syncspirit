@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "augmentation.h"
 #include "callback.h"
 #include "content.h"
 #include "config/main.h"
@@ -191,7 +192,8 @@ struct app_supervisor_t : app_supervisor_base_t<app_supervisor_t> {
     using clock_t = std::chrono::high_resolution_clock;
     using time_point_t = typename clock_t::time_point;
     using callbacks_t = std::list<callback_ptr_t>;
-    using delayed_items_t = std::unordered_set<presence_item_ptr_t>;
+    using delayed_augmentations_t = std::unordered_set<augmentation_ptr_t>;
+    using delayed_entities_t = std::unordered_set<model::entity_ptr_t>;
     using images_map_t = std::unordered_map<std::string, image_icon_t, utils::string_hash_t, utils::string_eq_t>;
     using resized_images_t = std::unordered_map<std::string, image_icon_t, utils::string_hash_t, utils::string_eq_t>;
 
@@ -235,7 +237,8 @@ struct app_supervisor_t : app_supervisor_base_t<app_supervisor_t> {
     db_info_viewer_t *db_info_viewer;
     callbacks_t callbacks;
     main_window_t *main_window;
-    delayed_items_t delayed_items;
+    delayed_augmentations_t delayed_augmentations;
+    delayed_entities_t delayed_entities;
     images_map_t images_map;
     resized_images_t resized_images;
     bool soft_restart_request = false;

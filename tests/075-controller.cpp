@@ -10,7 +10,6 @@
 #include "model/cluster.h"
 #include "diff-builder.h"
 #include "net/controller_actor.h"
-#include "net/names.h"
 #include "fs/messages.h"
 #include "utils/error_code.h"
 #include "utils/format.hpp"
@@ -206,7 +205,7 @@ struct fixture_t {
         folder_1 = folders.by_id(folder_id_1);
         folder_2 = folders.by_id(folder_id_2);
 
-        folder_1_peer = folder_1->get_folder_infos().by_device_id(peer_id.get_sha256());
+        folder_1_peer = folder_1->get_folder_info(peer_id.get_sha256());
 
         start_target();
 
@@ -355,6 +354,7 @@ void test_index_receiving() {
                 proto::set_folder(index, folder_1->get_id());
 
                 auto file_name = std::string_view("some-dir");
+                auto path = utils::path_t::make_generic(file_name);
                 auto &file = proto::add_files(index);
                 proto::set_name(file, file_name);
                 proto::set_type(file, proto::FileInfoType::DIRECTORY);
@@ -369,24 +369,22 @@ void test_index_receiving() {
                 CHECK(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == r::state_t::OPERATIONAL);
                 CHECK(static_cast<r::actor_base_t *>(peer_actor.get())->access<to::state>() == r::state_t::OPERATIONAL);
 
-                auto &folder_infos = folder_1->get_folder_infos();
-
-                auto folder_peer = folder_infos.by_device(*peer_device);
+                auto folder_peer = folder_1->get_folder_info(*peer_device);
                 REQUIRE(folder_peer);
                 CHECK(folder_peer->get_max_sequence() == 10ul);
-                REQUIRE(folder_peer->get_file_infos().size() == 1);
-                CHECK(folder_peer->get_file_infos().begin()->get()->get_name()->get_full_name() == file_name);
+                REQUIRE(folder_peer->get_children().size() == 1);
+                CHECK(folder_peer->get_by_path(path));
 
-                auto folder_my = folder_infos.by_device(*my_device);
+                auto folder_my = folder_1->get_folder_info(*my_device);
                 REQUIRE(folder_my);
                 CHECK(folder_my->get_max_sequence() == 1ul);
-                REQUIRE(folder_my->get_file_infos().size() == 1);
-                CHECK(folder_my->get_file_infos().begin()->get()->get_name()->get_full_name() == file_name);
+                REQUIRE(folder_my->get_by_path(path));
 
                 SECTION("then index update is applied") {
                     auto index_update = proto::IndexUpdate{};
                     proto::set_folder(index_update, folder_1->get_id());
                     auto file_name = std::string_view("some-dir-2");
+                    auto path_2 = utils::path_t::make_generic(file_name);
                     auto sequence = folder_1_peer->get_max_sequence() + 1;
                     auto &file = proto::add_files(index_update);
                     proto::set_name(file, file_name);
@@ -404,12 +402,12 @@ void test_index_receiving() {
                           r::state_t::OPERATIONAL);
 
                     CHECK(folder_peer->get_max_sequence() == sequence);
-                    REQUIRE(folder_peer->get_file_infos().size() == 2);
-                    CHECK(folder_peer->get_file_infos().by_name(file_name));
+                    REQUIRE(folder_peer->get_children().size() == 2);
+                    CHECK(folder_peer->get_by_path(path_2));
 
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    REQUIRE(folder_my->get_file_infos().size() == 2);
-                    CHECK(folder_my->get_file_infos().by_name(file_name));
+                    REQUIRE(folder_my->get_children().size() == 2);
+                    CHECK(folder_my->get_by_path(path_2));
                 }
             }
         }
@@ -432,7 +430,7 @@ void test_index_sending() {
             builder.local_update(folder_1->get_id(), pr_file_info);
             builder.apply(*sup);
 
-            auto folder_1_my = folder_1->get_folder_infos().by_device(*my_device);
+            auto folder_1_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -497,8 +495,7 @@ void test_downloading() {
         using fixture_t::fixture_t;
 
         void main(diff_builder_t &) noexcept override {
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -518,6 +515,7 @@ void test_downloading() {
                 auto index = proto::Index{};
                 proto::set_folder(index, folder_1->get_id());
                 auto file_name = std::string_view("some-file");
+                auto path = utils::path_t::make_generic(file_name);
                 auto &file = proto::add_files(index);
                 proto::set_name(file, file_name);
                 proto::set_type(file, proto::FileInfoType::FILE);
@@ -536,7 +534,7 @@ void test_downloading() {
                 proto::set_hash(b1, data_1_h);
                 proto::set_size(b1, data_1.size());
 
-                auto folder_my = folder_infos.by_device(*my_device);
+                auto folder_my = folder_1->get_folder_info(*my_device);
                 CHECK(folder_my->get_max_sequence() == 0ul);
                 CHECK(!folder_my->get_folder()->is_synchronizing());
 
@@ -551,8 +549,7 @@ void test_downloading() {
                 CHECK(!folder_my->get_folder()->is_synchronizing());
                 REQUIRE(folder_my);
                 CHECK(folder_my->get_max_sequence() == 1ul);
-                REQUIRE(folder_my->get_file_infos().size() == 1);
-                auto f = *folder_my->get_file_infos().begin();
+                auto f = folder_my->get_by_path(path);
                 REQUIRE(f);
                 CHECK(f->get_name()->get_full_name() == file_name);
                 CHECK(f->get_size() == 5);
@@ -582,7 +579,7 @@ void test_downloading() {
                     sup->do_process();
                     CHECK(peer_actor->blocks_requested == 1);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    f = *folder_my->get_file_infos().begin();
+                    CHECK(folder_my->get_by_path(path) == f);
                     CHECK(f->is_locally_available());
                     CHECK(f->get_sequence() == 2ul);
                 }
@@ -602,7 +599,7 @@ void test_downloading() {
                     CHECK(sup->io_copies == 1);
                     CHECK(sup->io_removes == 1);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    f = *folder_my->get_file_infos().begin();
+                    f = static_cast<model::file_info_t *>(*folder_my->get_children().begin());
                     CHECK(f->is_locally_available());
                     CHECK(f->get_sequence() == 2ul);
                     CHECK(f->is_deleted());
@@ -613,6 +610,7 @@ void test_downloading() {
                 auto index = proto::Index{};
                 proto::set_folder(index, folder_1->get_id());
                 auto file_name_1 = std::string_view("file-1");
+                auto path_1 = utils::path_t::make_generic(file_name_1);
                 auto file_1 = &proto::add_files(index);
                 proto::set_name(*file_1, file_name_1);
                 proto::set_type(*file_1, proto::FileInfoType::FILE);
@@ -640,6 +638,7 @@ void test_downloading() {
                 proto::set_offset(b2, 5);
 
                 auto file_name_2 = std::string_view("file-2");
+                auto path_2 = utils::path_t::make_generic(file_name_2);
                 auto file_2 = &proto::add_files(index);
                 proto::set_name(*file_2, file_name_2);
                 proto::set_type(*file_2, proto::FileInfoType::FILE);
@@ -658,7 +657,7 @@ void test_downloading() {
                     proto::set_hash(b2, data_2_hash);
                     proto::set_size(b2, 5);
 
-                    auto folder_my = folder_infos.by_device(*my_device);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
                     CHECK(folder_my->get_max_sequence() == 0ul);
                     CHECK(!folder_my->get_folder()->is_synchronizing());
 
@@ -671,16 +670,16 @@ void test_downloading() {
                     CHECK(peer_actor->blocks_requested == 2);
                     REQUIRE(folder_my);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    REQUIRE(folder_my->get_file_infos().size() == 2);
+                    REQUIRE(folder_my->get_children().size() == 2);
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_1);
+                        auto f = folder_my->get_by_path(path_1);
                         REQUIRE(f);
                         CHECK(f->get_size() == 5);
                         CHECK(f->iterate_blocks().get_total() == 1);
                         CHECK(f->is_locally_available());
                     }
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_2);
+                        auto f = folder_my->get_by_path(path_2);
                         REQUIRE(f);
                         CHECK(f->get_size() == 5);
                         CHECK(f->iterate_blocks().get_total() == 1);
@@ -691,7 +690,7 @@ void test_downloading() {
                 SECTION("with the same block") {
                     proto::add_blocks(*file_2, b1);
 
-                    auto folder_my = folder_infos.by_device(*my_device);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
                     CHECK(folder_my->get_max_sequence() == 0ul);
                     CHECK(!folder_my->get_folder()->is_synchronizing());
 
@@ -703,16 +702,16 @@ void test_downloading() {
                     CHECK(peer_actor->blocks_requested == 1);
                     REQUIRE(folder_my);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    REQUIRE(folder_my->get_file_infos().size() == 2);
+                    REQUIRE(folder_my->get_children().size() == 2);
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_1);
+                        auto f = folder_my->get_by_path(path_1);
                         REQUIRE(f);
                         CHECK(f->get_size() == 5);
                         CHECK(f->iterate_blocks().get_total() == 1);
                         CHECK(f->is_locally_available());
                     }
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_2);
+                        auto f = folder_my->get_by_path(path_2);
                         REQUIRE(f);
                         CHECK(f->get_size() == 5);
                         CHECK(f->iterate_blocks().get_total() == 1);
@@ -726,7 +725,7 @@ void test_downloading() {
                     proto::add_blocks(*file_2, b1);
                     proto::set_size(*file_2, 10);
 
-                    auto folder_my = folder_infos.by_device(*my_device);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
                     CHECK(folder_my->get_max_sequence() == 0ul);
                     CHECK(!folder_my->get_folder()->is_synchronizing());
 
@@ -738,16 +737,16 @@ void test_downloading() {
                     CHECK(peer_actor->blocks_requested == 1);
                     REQUIRE(folder_my);
                     CHECK(folder_my->get_max_sequence() == 2ul);
-                    REQUIRE(folder_my->get_file_infos().size() == 2);
+                    REQUIRE(folder_my->get_children().size() == 2);
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_1);
+                        auto f = folder_my->get_by_path(path_1);
                         REQUIRE(f);
                         CHECK(f->get_size() == 5);
                         CHECK(f->iterate_blocks().get_total() == 1);
                         CHECK(f->is_locally_available());
                     }
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_2);
+                        auto f = folder_my->get_by_path(path_2);
                         REQUIRE(f);
                         CHECK(f->get_size() == 10);
                         CHECK(f->iterate_blocks().get_total() == 2);
@@ -774,7 +773,7 @@ void test_downloading() {
                     proto::add_blocks(*file_1, b2_copy);
                     proto::set_size(*file_1, 10);
 
-                    auto folder_my = folder_infos.by_device(*my_device);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
                     CHECK(folder_my->get_max_sequence() == 0ul);
                     CHECK(!folder_my->get_folder()->is_synchronizing());
 
@@ -788,9 +787,9 @@ void test_downloading() {
                     CHECK(peer_actor->blocks_requested == 2);
                     REQUIRE(folder_my);
                     CHECK(folder_my->get_max_sequence() == 1ul);
-                    REQUIRE(folder_my->get_file_infos().size() == 1);
+                    REQUIRE(folder_my->get_children().size() == 1);
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_1);
+                        auto f = folder_my->get_by_path(path_1);
                         REQUIRE(f);
                         CHECK(f->get_size() == 10);
                         CHECK(f->iterate_blocks().get_total() == 2);
@@ -807,7 +806,7 @@ void test_downloading() {
                     CHECK(!folder_my->get_folder()->is_synchronizing());
                     CHECK(peer_actor->blocks_requested == 2);
                     {
-                        auto f = folder_my->get_file_infos().by_name(file_name_2);
+                        auto f = folder_my->get_by_path(path_2);
                         REQUIRE(f);
                         CHECK(f->get_size() == 20);
                         CHECK(f->iterate_blocks().get_total() == 4);
@@ -815,10 +814,10 @@ void test_downloading() {
                     }
                 }
             }
-
             SECTION("don't attempt to download a file, which is deleted") {
-                auto folder_peer = folder_infos.by_device(*peer_device);
+                auto folder_peer = folder_1->get_folder_info(*peer_device);
                 auto file_name = std::string_view("some-file");
+                auto path = utils::path_t::make_generic(file_name);
 
                 proto::set_max_sequence(*d_peer, folder_1_peer->get_max_sequence() + 1);
                 peer_actor->forward(cc);
@@ -865,8 +864,8 @@ void test_downloading() {
                 sup->do_process();
 
                 CHECK(folder_my->get_max_sequence() == 1ul);
-                REQUIRE(folder_my->get_file_infos().size() == 1);
-                auto f = *folder_my->get_file_infos().begin();
+                REQUIRE(folder_my->get_children().size() == 1);
+                auto f = folder_my->get_by_path(path);
                 REQUIRE(f);
                 CHECK(f->get_name()->get_full_name() == file_name);
                 CHECK(f->get_size() == 0);
@@ -888,6 +887,7 @@ void test_downloading() {
                 proto::set_folder(index_update, folder_1->get_id());
 
                 auto file_name = std::string_view("some-file");
+                auto path = utils::path_t::make_generic(file_name);
                 auto &file = proto::add_files(index_update);
                 proto::set_name(file, file_name);
                 proto::set_type(file, proto::FileInfoType::FILE);
@@ -908,17 +908,17 @@ void test_downloading() {
                 peer_actor->push_response(data_1, 0);
                 sup->do_process();
 
-                auto folder_my = folder_infos.by_device(*my_device);
+                auto folder_my = folder_1->get_folder_info(*my_device);
                 CHECK(folder_my->get_max_sequence() == 1);
-                REQUIRE(folder_my->get_file_infos().size() == 1);
-                auto f = *folder_my->get_file_infos().begin();
+                REQUIRE(folder_my->get_children().size() == 1);
+                auto f = folder_my->get_by_path(path);
                 REQUIRE(f);
                 CHECK(f->get_name()->get_full_name() == file_name);
                 CHECK(f->get_size() == 5);
                 CHECK(f->iterate_blocks().get_total() == 1);
                 CHECK(f->is_locally_available());
 
-                auto fp = *folder_1_peer->get_file_infos().begin();
+                auto fp = folder_1_peer->get_by_path(path);
                 REQUIRE(fp);
             }
 
@@ -930,6 +930,7 @@ void test_downloading() {
                 proto::set_folder(index, folder_1->get_id());
 
                 auto file_name = std::string_view("file-1");
+                auto path = utils::path_t::make_generic(file_name);
                 auto &file_1 = proto::add_files(index);
                 proto::set_name(file_1, file_name);
                 proto::set_type(file_1, proto::FileInfoType::FILE);
@@ -943,7 +944,7 @@ void test_downloading() {
                 sup->do_process();
                 CHECK(!folder_my->get_folder()->is_synchronizing());
 
-                auto folder_my = folder_infos.by_device(*my_device);
+                auto folder_my = folder_1->get_folder_info(*my_device);
                 CHECK(folder_my->get_max_sequence() == 1);
 
                 auto index_update = proto::IndexUpdate{};
@@ -969,8 +970,8 @@ void test_downloading() {
                 peer_actor->push_response(data_1, 0);
                 sup->do_process();
 
-                REQUIRE(folder_my->get_file_infos().size() == 1);
-                auto f = *folder_my->get_file_infos().begin();
+                REQUIRE(folder_my->get_children().size() == 1);
+                auto f = folder_my->get_by_path(path);
                 REQUIRE(f);
                 CHECK(f->get_name()->get_full_name() == file_name);
                 CHECK(f->get_size() == 5);
@@ -978,6 +979,7 @@ void test_downloading() {
                 CHECK(f->is_locally_available());
                 CHECK(!f->is_deleted());
             }
+
             SECTION("download a file, which has the same blocks locally") {
                 peer_actor->forward(cc);
                 sup->do_process();
@@ -987,6 +989,7 @@ void test_downloading() {
 
                 auto file_name_1 = std::string_view("file-1");
                 auto &file_1 = proto::add_files(index);
+                auto path_1 = utils::path_t::make_generic(file_name_1);
                 proto::set_name(file_1, file_name_1);
                 proto::set_type(file_1, proto::FileInfoType::FILE);
                 proto::set_sequence(file_1, 10);
@@ -1034,15 +1037,15 @@ void test_downloading() {
                 auto file_my = model::file_info_t::create(uuid, pr_file_my, folder_my).value();
                 file_my->assign_block(bi_1.get(), 0);
                 file_my->mark_local_available(0);
-                REQUIRE(folder_my->add_strict(file_my));
+                folder_my->add_file(*file_my);
 
                 peer_actor->forward(index);
                 peer_actor->push_response(data_2, 0);
                 cluster->modify_write_requests(10);
                 sup->do_process();
 
-                REQUIRE(folder_my->get_file_infos().size() == 2);
-                auto f = folder_my->get_file_infos().by_name(file_name_1);
+                REQUIRE(folder_my->get_children().size() == 2);
+                auto f = folder_my->get_by_path(path_1);
                 REQUIRE(f);
                 CHECK(f->get_name()->get_full_name() == file_name_1);
                 CHECK(f->get_size() == 10);
@@ -1060,8 +1063,7 @@ void test_downloading_special() {
         hash_config_t get_hash_config() override { return hash_config_t{1, 2}; }
 
         void main(diff_builder_t &) noexcept override {
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -1135,6 +1137,7 @@ void test_downloading_special() {
                 proto::set_folder(index, folder_1->get_id());
 
                 auto file_name = std::string_view("file-1");
+                auto path = utils::path_t::make_generic(file_name);
                 auto &file = proto::add_files(index);
                 proto::set_name(file, file_name);
                 proto::set_type(file, proto::FileInfoType::FILE);
@@ -1190,9 +1193,9 @@ void test_downloading_special() {
                 CHECK(peer_actor->blocks_requested == 6);
                 REQUIRE(folder_my);
                 CHECK(folder_my->get_max_sequence() == 1ul);
-                REQUIRE(folder_my->get_file_infos().size() == 1);
+                REQUIRE(folder_my->get_children().size() == 1);
 
-                auto f = folder_my->get_file_infos().by_name(file_name);
+                auto f = folder_my->get_by_path(path);
                 REQUIRE(f);
                 CHECK(f->get_size() == 9 * 5);
                 CHECK(f->iterate_blocks().get_total() == 9);
@@ -1230,8 +1233,7 @@ void test_downloading_errors() {
         hash_config_t get_hash_config() override { return hash_config_t{1, 1}; }
 
         void main(diff_builder_t &) noexcept override {
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -1250,6 +1252,7 @@ void test_downloading_errors() {
             auto index = proto::Index{};
             proto::set_folder(index, folder_1->get_id());
             auto file_name = std::string_view("some-file");
+            auto path = utils::path_t::make_generic(file_name);
             auto &file = proto::add_files(index);
             proto::set_name(file, file_name);
             proto::set_type(file, proto::FileInfoType::FILE);
@@ -1330,14 +1333,14 @@ void test_downloading_errors() {
             CHECK(peer_actor->blocks_requested <= 2);
             CHECK(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == expected_state);
 
-            auto folder_peer = folder_infos.by_device(*peer_device);
-            REQUIRE(folder_peer->get_file_infos().size() == 1);
-            auto f = *folder_peer->get_file_infos().begin();
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
+            REQUIRE(folder_peer->get_children().size() == 1);
+            auto f = folder_peer->get_by_path(path);
             REQUIRE(f);
             CHECK(f->is_unreachable() == expected_unreachability);
             CHECK(!f->is_synchronizing());
 
-            auto f_local = folder_my->get_file_infos().by_name(f->get_name()->get_full_name());
+            auto f_local = folder_my->get_by_path(path);
             CHECK(!f_local);
             CHECK(!folder_my->get_folder()->is_synchronizing());
 
@@ -1398,6 +1401,7 @@ void test_download_from_scratch() {
             auto index = proto::Index{};
             proto::set_folder(index, folder_1->get_id());
             auto file_name = std::string_view("some-file");
+            auto path = utils::path_t::make_generic(file_name);
             auto &file = proto::add_files(index);
             proto::set_name(file, file_name);
             proto::set_type(file, proto::FileInfoType::FILE);
@@ -1427,11 +1431,11 @@ void test_download_from_scratch() {
             peer_actor->push_response(data_2, 1);
             sup->do_process();
 
-            auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
             CHECK(folder_my->get_max_sequence() == 1ul);
             CHECK(!folder_my->get_folder()->is_synchronizing());
 
-            auto f = folder_my->get_file_infos().by_name(file_name);
+            auto f = folder_my->get_by_path(path);
             REQUIRE(f);
             CHECK(f->get_size() == 10);
             CHECK(f->iterate_blocks().get_total() == 2);
@@ -1447,7 +1451,7 @@ void test_download_from_scratch() {
                 proto::set_index_id(device, 0x12345);
             }
             {
-                auto fi_my = folder_1->get_folder_infos().by_device(*my_device);
+                auto fi_my = folder_1->get_folder_info(*my_device);
                 auto &device = proto::add_devices(folder);
                 proto::set_id(device, my_device->device_id().get_sha256());
                 proto::set_max_sequence(device, 0);
@@ -1491,13 +1495,14 @@ void test_download_resuming() {
             sup->do_process();
 
             builder.share_folder(sha256, folder_1->get_id()).apply(*sup);
-            auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
             REQUIRE(folder_peer->get_index() == proto::get_index_id(d_peer));
 
             auto index = proto::Index{};
             proto::set_folder(index, folder_1->get_id());
 
             auto file_name = std::string_view("some-file");
+            auto path = utils::path_t::make_generic(file_name);
             auto &file = proto::add_files(index);
             proto::set_name(file, file_name);
             proto::set_type(file, proto::FileInfoType::FILE);
@@ -1561,8 +1566,8 @@ void test_download_resuming() {
                 }
 
                 SECTION("mark peer block locally available => just flush unfinished") {
-                    auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
-                    auto f_peer = folder_peer->get_file_infos().by_name(file_name);
+                    auto folder_peer = folder_1->get_folder_info(*peer_device);
+                    auto f_peer = folder_peer->get_by_path(path);
                     f_peer->mark_local_available(1);
                     f_peer->mark_local_available(2);
 
@@ -1571,11 +1576,11 @@ void test_download_resuming() {
             }
             sup->do_process();
 
-            auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
             CHECK(folder_my->get_max_sequence() == 1ul);
             CHECK(!folder_my->get_folder()->is_synchronizing());
 
-            auto f = folder_my->get_file_infos().by_name(file_name);
+            auto f = folder_my->get_by_path(path);
             REQUIRE(f);
             CHECK(f->get_size() == 15);
             CHECK(f->iterate_blocks().get_total() == 3);
@@ -1606,7 +1611,7 @@ void test_download_duplicates() {
             peer_actor->forward(cc);
             sup->do_process();
 
-            auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+            auto folder_peer = folder_1->get_presence(peer_device.get());
 
             auto index = proto::Index{};
             proto::set_folder(index, folder_1->get_id());
@@ -1644,13 +1649,13 @@ void test_download_duplicates() {
             peer_actor->forward(index);
             sup->do_process();
 
-            auto local_folder = folder_1->get_folder_infos().by_device(*my_device);
+            auto local_folder = static_cast<model::folder_info_t *>(folder_1->get_presence(my_device.get()));
             CHECK(local_folder->get_max_sequence() == COPIES);
             CHECK(!local_folder->get_folder()->is_synchronizing());
 
             for (std::size_t i = 1; i <= COPIES; ++i) {
                 auto filename = fmt::format("file.{:02d}", i);
-                auto f = local_folder->get_file_infos().by_name(filename);
+                auto f = local_folder->get_by_path(filename);
                 REQUIRE(f);
                 CHECK(f->get_size() == 10);
                 CHECK(f->get_block_size() == 5);
@@ -1666,11 +1671,10 @@ void test_uniqueness() {
     struct F : fixture_t {
         using fixture_t::fixture_t;
         void main(diff_builder_t &) noexcept override {
+            auto folder_my = folder_1->get_folder_info(*my_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
             auto case_sensitive = GENERATE(true, false);
             auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive);
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
-            auto folder_peer = folder_infos.by_device(*peer_device);
             folder_my->set_metadata_comparator(std::move(comparator));
 
             auto builder = diff_builder_t(*cluster);
@@ -1698,7 +1702,7 @@ void test_uniqueness() {
                 .apply(*sup, target.get());
 
             auto expected = std::size_t(case_sensitive ? 2 : 0);
-            CHECK(folder_my->get_file_infos().size() == expected);
+            CHECK(folder_my->get_children().size() == expected);
         }
     };
     F(true, 10, true).run();
@@ -1759,13 +1763,13 @@ void test_initiate_my_sharing() {
                 CHECK(proto::get_max_sequence(*f_peer) == 0);
 
                 REQUIRE(f_my);
-                auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
+                auto folder_my = folder_1->get_folder_info(*my_device);
                 CHECK(proto::get_index_id(*f_my) == folder_my->get_index());
                 CHECK(proto::get_max_sequence(*f_my) == 0);
             }
 
             // unshare folder_1
-            auto peer_fi = folder_1->get_folder_infos().by_device(*peer_device);
+            auto peer_fi = folder_1->get_folder_info(*peer_device);
             peer_actor->bep_messages.clear();
             diff_builder_t(*cluster).unshare_folder(*peer_fi).apply(*sup);
             REQUIRE(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == r::state_t::OPERATIONAL);
@@ -1825,7 +1829,7 @@ void test_initiate_peer_sharing() {
             REQUIRE(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == r::state_t::OPERATIONAL);
             REQUIRE(static_cast<r::actor_base_t *>(peer_actor.get())->access<to::state>() == r::state_t::OPERATIONAL);
 
-            auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
             REQUIRE(peer_actor->bep_messages.size() == 1);
             {
                 auto peer_msg = &peer_actor->bep_messages.front();
@@ -1882,7 +1886,7 @@ void test_initiate_peer_sharing() {
             CHECK(peer_actor->bep_messages.size() == 0);
 
             // unshare folder_1
-            auto peer_fi = folder_1->get_folder_infos().by_device(*peer_device);
+            auto peer_fi = folder_1->get_folder_info(*peer_device);
             peer_actor->bep_messages.clear();
             diff_builder_t(*cluster).unshare_folder(*peer_fi).apply(*sup);
             REQUIRE(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == r::state_t::OPERATIONAL);
@@ -1903,8 +1907,7 @@ void test_sending_index_updates() {
     struct F : fixture_t {
         using fixture_t::fixture_t;
         void main(diff_builder_t &) noexcept override {
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -1950,8 +1953,7 @@ void test_uploading() {
         }
 
         void main(diff_builder_t &) noexcept override {
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -1994,7 +1996,7 @@ void test_uploading() {
             auto uuid = sup->sequencer->next_uuid();
             auto file_info = model::file_info_t::create(uuid, file, folder_my).value();
             file_info->assign_block(b.get(), 0);
-            REQUIRE(folder_my->add_strict(file_info));
+            folder_my->add_file(*file_info);
 
             auto req = proto::Request();
             proto::set_id(req, 1);
@@ -2057,9 +2059,8 @@ void test_overload_uploading() {
             static constexpr size_t BLOCKS_COUNT = 20;
 
             auto builder = diff_builder_t(*cluster);
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
-            auto folder_peer = folder_infos.by_device(*peer_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
 
             auto file_name = std::string_view("data.bin");
             auto file = proto::FileInfo();
@@ -2157,7 +2158,7 @@ void test_peer_down() {
             sup->do_process();
 
             builder.share_folder(sha256, folder_1->get_id()).apply(*sup);
-            auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
             REQUIRE(folder_peer->get_index() == proto::get_index_id(d_peer));
 
             peer_actor->shutdown_start_callback = [&]() {
@@ -2200,8 +2201,8 @@ void test_conflicts() {
             sup->do_process();
 
             builder.share_folder(sha256, folder_1->get_id()).apply(*sup);
-            auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
-            auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
             REQUIRE(folder_peer->get_index() == proto::get_index_id(d_peer));
 
             cc = proto::ClusterConfig{};
@@ -2221,6 +2222,7 @@ void test_conflicts() {
             proto::set_folder(index, folder_1->get_id());
 
             auto file_name = std::string_view("some-file.txt");
+            auto path = utils::path_t::make_generic(file_name);
             auto &file = proto::add_files(index);
             proto::set_name(file, file_name);
             proto::set_type(file, proto::FileInfoType::FILE);
@@ -2243,9 +2245,8 @@ void test_conflicts() {
             peer_actor->push_response(data_1, 0);
             sup->do_process();
 
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto local_folder = folder_infos.by_device(*my_device);
-            auto local_file = local_folder->get_file_infos().by_name(file_name);
+            auto local_folder = folder_1->get_folder_info(*my_device);
+            auto local_file = local_folder->get_by_path(path);
             auto pr_file = local_file->as_proto(false);
             proto::set_modified_s(pr_file, 1734680000);
 
@@ -2289,8 +2290,8 @@ void test_conflicts() {
                 peer_actor->forward(index_update);
                 sup->do_process();
 
-                REQUIRE(local_folder->get_file_infos().size() == 1);
-                auto lf = local_folder->get_file_infos().by_sequence(local_seq);
+                REQUIRE(local_folder->get_children().size() == 1);
+                auto lf = local_folder->get_by_path(path);
                 REQUIRE(local_seq == lf->get_sequence());
                 CHECK(cluster->get_blocks().size() == 2);
 
@@ -2299,6 +2300,7 @@ void test_conflicts() {
                 CHECK(sup->file_finishes.size() == 0);
             }
             SECTION("remote win (non-empty)") {
+                auto conflict_name = local_file->make_conflicting_name(allocator);
                 proto::set_modified_s(file, 1734690000);
                 proto::set_value(c_1, proto::get_value(local_file->get_version().get_best()) + 1);
                 proto::add_files(index_update, file);
@@ -2306,15 +2308,14 @@ void test_conflicts() {
                 peer_actor->forward(index_update);
                 sup->do_process();
 
-                auto local_folder = folder_infos.by_device(*my_device);
-                auto conflict_name = local_file->make_conflicting_name(allocator);
-                auto local_conflict = local_folder->get_file_infos().by_name(conflict_name.get_full_name());
+                auto local_folder = folder_1->get_folder_info(*my_device);
+                auto local_conflict = local_folder->get_by_path(conflict_name);
                 REQUIRE(local_conflict);
                 CHECK(local_conflict->get_size() == 5);
                 REQUIRE(local_conflict->iterate_blocks().get_total() == 1);
                 CHECK(local_conflict->iterate_blocks(0).next()->get_hash() == data_2_h);
 
-                auto file = local_folder->get_file_infos().by_name(local_file->get_name()->get_full_name());
+                auto file = local_folder->get_by_path(path);
                 REQUIRE(file);
                 CHECK(file->get_size() == 5);
                 REQUIRE(file->iterate_blocks().get_total() == 1);
@@ -2330,6 +2331,8 @@ void test_conflicts() {
                 auto &f2 = proto::get_files(index_update_sent, 1);
                 CHECK(proto::get_name(f1) == local_conflict->get_name()->get_full_name());
                 CHECK(proto::get_name(f2) == file->get_name()->get_full_name());
+                CHECK(proto::get_sequence(f1) == local_conflict->get_sequence());
+                CHECK(proto::get_sequence(f2) == file->get_sequence());
 
                 REQUIRE(sup->appended_blocks.size() == 1);
                 auto &appended_block = sup->appended_blocks.front();
@@ -2346,6 +2349,7 @@ void test_conflicts() {
                 CHECK(file_finish.modification_s == file->get_modification().seconds);
             }
             SECTION("remote win (empty, new file type: directory)") {
+                auto conflict_name = local_file->make_conflicting_name(allocator);
                 proto::set_modified_s(file, 1734690000);
                 proto::set_value(c_1, proto::get_value(local_file->get_version().get_best()) + 1);
                 proto::clear_blocks(file);
@@ -2355,15 +2359,14 @@ void test_conflicts() {
                 peer_actor->forward(index_update);
                 sup->do_process();
 
-                auto local_folder = folder_infos.by_device(*my_device);
-                auto conflict_name = local_file->make_conflicting_name(allocator);
-                auto local_conflict = local_folder->get_file_infos().by_name(conflict_name.get_full_name());
+                auto local_folder = folder_1->get_folder_info(*my_device);
+                auto local_conflict = local_folder->get_by_path(conflict_name);
                 REQUIRE(local_conflict);
                 CHECK(local_conflict->get_size() == 5);
                 REQUIRE(local_conflict->iterate_blocks().get_total() == 1);
                 CHECK(local_conflict->iterate_blocks(0).next()->get_hash() == data_2_h);
 
-                auto file = local_folder->get_file_infos().by_name(local_file->get_name()->get_full_name());
+                auto file = local_folder->get_by_path(path);
                 REQUIRE(file);
                 CHECK(file->get_size() == 0);
                 REQUIRE(file->iterate_blocks().get_total() == 0);
@@ -2417,7 +2420,7 @@ void test_download_interrupting() {
             sup->do_process();
 
             builder.share_folder(sha256, folder_1->get_id()).apply(*sup);
-            auto folder_peer = folder_1->get_folder_infos().by_device(*peer_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
             REQUIRE(folder_peer->get_index() == proto::get_index_id(d_peer));
 
             auto index = proto::Index{};
@@ -2457,8 +2460,8 @@ void test_download_interrupting() {
                     peer_actor->push_response(data_2, 1);
                     peer_actor->process_block_requests();
                     sup->do_process();
-                    auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
-                    CHECK(folder_my->get_file_infos().size() == 0);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
+                    CHECK(folder_my->get_children().size() == 0);
                 }
                 SECTION("remove folder") {
                     sup->auto_ack_io = false;
@@ -2490,8 +2493,8 @@ void test_download_interrupting() {
                     SECTION("unshare folder") { builder.unshare_folder(*folder_peer).apply(*sup); }
 
                     hasher->process_requests();
-                    auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
-                    CHECK(folder_my->get_file_infos().size() == 0);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
+                    CHECK(folder_my->get_children().size() == 0);
                 }
                 SECTION("remove folder") {
                     builder.remove_folder(*folder_1).apply(*sup);
@@ -2516,8 +2519,8 @@ void test_download_interrupting() {
                     builder.suspend(*folder_1);
                     sup->resume_io(1);
                     builder.apply(*sup);
-                    auto folder_my = folder_1->get_folder_infos().by_device(*my_device);
-                    CHECK(folder_my->get_file_infos().size() == 0);
+                    auto folder_my = folder_1->get_folder_info(*my_device);
+                    CHECK(folder_my->get_children().size() == 0);
                 }
                 SECTION("remove") {
                     builder.remove_folder(*folder_1).apply(*sup);
@@ -2558,8 +2561,7 @@ void test_change_folder_type() {
         hash_config_t get_hash_config() override { return hash_config_t{1, 1}; }
 
         void main(diff_builder_t &builder) noexcept override {
-            auto &folder_infos = folder_1->get_folder_infos();
-            auto folder_my = folder_infos.by_device(*my_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
 
             auto cc = proto::ClusterConfig{};
             auto &folder = proto::add_folders(cc);
@@ -2623,7 +2625,6 @@ void test_change_folder_type() {
                 sup->do_process();
 
                 REQUIRE(peer_actor->blocks_requested == 1);
-
                 SECTION("folder type is kept as send/receive") {
                     peer_actor->push_response(data_1, 0);
                     peer_actor->process_block_requests();
@@ -2649,6 +2650,7 @@ void test_change_folder_type() {
                     }
                 }
             }
+
             SECTION("send & receive -> recv only") {
                 proto::FileInfo pr_file_1;
                 auto file_name_1 = std::string_view("file-name.1");
@@ -2674,7 +2676,7 @@ void test_change_folder_type() {
                     auto &index_update_2 = std::get<proto::IndexUpdate>(last_message);
                     CHECK(proto::get_files_size(index_update_2) == 1);
                 }
-                SECTION("folder type changed to send only") {
+                SECTION("folder type changed to receive only") {
                     auto db_folder = db::Folder();
                     folder_1->serialize(db_folder);
                     db::set_folder_type(db_folder, db::FolderType::receive);
@@ -2706,10 +2708,9 @@ void test_pausing() {
             auto builder = diff_builder_t(*cluster);
             auto sha256 = peer_device->device_id().get_sha256();
 
-            auto &folder_infos = folder_1->get_folder_infos();
             auto folder_1_id = folder_1->get_id();
-            auto folder_my = folder_infos.by_device(*my_device);
-            auto folder_peer = folder_infos.by_device(*peer_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
 
             auto max_seq = folder_peer->get_max_sequence() + 10;
 
@@ -2763,10 +2764,9 @@ void test_races() {
             auto builder = diff_builder_t(*cluster);
             auto sha256 = peer_device->device_id().get_sha256();
 
-            auto &folder_infos = folder_1->get_folder_infos();
             auto folder_1_id = folder_1->get_id();
-            auto folder_my = folder_infos.by_device(*my_device);
-            auto folder_peer = folder_infos.by_device(*peer_device);
+            auto folder_my = folder_1->get_folder_info(*my_device);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
 
             auto max_seq = folder_peer->get_max_sequence() + 10;
 
@@ -2776,6 +2776,7 @@ void test_races() {
                 .apply(*sup, target.get());
 
             auto file_name = std::string_view("some-file");
+            auto path = utils::path_t::make_generic(file_name);
             auto pr_file = proto::FileInfo();
             proto::set_name(pr_file, file_name);
             proto::set_type(pr_file, proto::FileInfoType::FILE);
@@ -2822,7 +2823,7 @@ void test_races() {
 
                 sup->resume_io(2)->do_process();
             }
-            auto file = folder_my->get_file_infos().by_name(file_name);
+            auto file = folder_my->get_by_path(path);
             REQUIRE(file);
             CHECK(file->is_locally_available());
             CHECK(file->get_size() == 10);
@@ -2849,8 +2850,8 @@ int _init() {
     REGISTER_TEST_CASE(test_sending_index_updates, "test_sending_index_updates", "[net]");
     REGISTER_TEST_CASE(test_uploading, "test_uploading", "[net]");
     REGISTER_TEST_CASE(test_overload_uploading, "test_overload_uploading", "[net]");
-    REGISTER_TEST_CASE(test_peer_down, "test_peer_down", "[net]");
     REGISTER_TEST_CASE(test_peer_removal, "test_peer_removal", "[net]");
+    REGISTER_TEST_CASE(test_peer_down, "test_peer_down", "[net]");
     REGISTER_TEST_CASE(test_conflicts, "test_conflicts", "[net]");
     REGISTER_TEST_CASE(test_download_interrupting, "test_download_interrupting", "[net]");
     REGISTER_TEST_CASE(test_change_folder_type, "test_change_folder_type", "[net]");

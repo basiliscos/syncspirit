@@ -18,7 +18,7 @@ auto synchronization_finish_t::apply_impl(apply_controller_t &controller, void *
     auto folder = cluster.get_folders().by_id(folder_id);
     if (folder) {
         folder->adjust_synchronization(-1);
-        folder->notify_update();
+        folder->notify_update(custom);
     }
     auto r = applicator_t::apply_sibling(controller, custom);
     return r;

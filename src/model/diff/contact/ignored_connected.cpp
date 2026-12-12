@@ -24,7 +24,7 @@ auto ignored_connected_t::apply_impl(apply_controller_t &controller, void *custo
         return make_error_code(error_code_t::no_such_device);
     }
     prev->assign(db_device);
-    prev->notify_update();
+    prev->notify_update(custom);
     return applicator_t::apply_sibling(controller, custom);
 }
 

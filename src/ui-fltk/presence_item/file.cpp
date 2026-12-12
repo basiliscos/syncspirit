@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2025-2026 Ivan Baidakou
 
 #include "file.h"
 #include "content/file_table.h"
@@ -7,7 +7,7 @@
 using namespace syncspirit::fltk;
 using namespace syncspirit::fltk::tree_item;
 
-using F = syncspirit::presentation::presence_t::features_t;
+using F = syncspirit::model::presence_t::features_t;
 
 struct table_t : content::file_table_t {
     using parent_t = content::file_table_t;

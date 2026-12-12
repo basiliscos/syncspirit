@@ -241,9 +241,9 @@ int app_main(app_context_t &app_ctx) {
     } else {
         auto config_default = utils::get_default_config_dir(allocator);
         if (!config_default.empty()) {
-            config_file_path = config_default;
+            config_file_path = std::move(config_default);
         } else {
-            logger->error("cannot determine default config dir", config_default);
+            logger->error("cannot determine default config dir");
             return 1;
         }
     }
@@ -523,6 +523,15 @@ int app_main(app_context_t &app_ctx) {
     main_window.reset();
     logger->trace("fltk context has been destroyed, code = {}", code);
 
+    // cleanup all pending FLTK-callbacks:
+    // https://github.com/fltk/fltk/issues/1652
+    {
+        Fl_Awake_Handler cb;
+        void *data;
+        while (Fl::get_awake_handler_(cb, data) == 0) {
+            // NOOP;
+        }
+    }
     Fl::unlock();
     return code;
 }

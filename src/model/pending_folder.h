@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2019-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2019-2026 Ivan Baidakou
 
 #pragma once
 
@@ -29,7 +29,6 @@ struct SYNCSPIRIT_API pending_folder_t final : augmentable_t, folder_data_t {
 
     inline const device_id_t &device_id() const noexcept { return device; }
     inline std::uint64_t get_index() const noexcept { return index; }
-    inline std::int64_t get_max_sequence() const noexcept { return max_sequence; }
     utils::bytes_view_t get_key() const noexcept { return {key, data_length}; }
 
     void serialize(db::PendingFolder &data) const noexcept;
@@ -38,11 +37,10 @@ struct SYNCSPIRIT_API pending_folder_t final : augmentable_t, folder_data_t {
   private:
     pending_folder_t(utils::bytes_view_t key, const device_id_t &device_) noexcept;
     pending_folder_t(const bu::uuid &uuid, const device_id_t &device_) noexcept;
-    void assign_fields(const db::PendingFolder &data) noexcept;
+    void assign_data(const db::PendingFolder &data) noexcept;
 
     device_id_t device;
     std::uint64_t index;
-    std::int64_t max_sequence;
 
     static const constexpr auto data_length = uuid_length + device_id_t::digest_length + 1;
     unsigned char key[data_length];

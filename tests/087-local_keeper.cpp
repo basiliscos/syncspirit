@@ -24,7 +24,6 @@
 #include "utils/format.hpp"
 #include "utils/path_view.hpp"
 #include "utils/path_utils.h"
-#include "presentation/folder_entity.h"
 #include <chrono>
 #include <boost/nowide/convert.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -185,11 +184,9 @@ struct fixture_t {
             .apply(*sup);
 
         folder = cluster->get_folders().by_id(folder_id);
-        folder_info = folder->get_folder_infos().by_device(*my_device);
-        folder_info->set_metadata_comparator(metadata_comparator.clone());
-        files = &folder_info->get_file_infos();
-        folder_info_peer = folder->get_folder_infos().by_device(*peer_device);
-        files_peer = &folder_info_peer->get_file_infos();
+        local_folder = folder->get_folder_info(*my_device);
+        local_folder->set_metadata_comparator(metadata_comparator.clone());
+        peer_folder = folder->get_folder_info(*peer_device);
 
         CHECK(static_cast<r::actor_base_t *>(sup.get())->access<to::state>() == r::state_t::OPERATIONAL);
 
@@ -240,10 +237,8 @@ struct fixture_t {
     target_ptr_t target;
     updates_mediator_ptr_t mediator;
     model::folder_ptr_t folder;
-    model::folder_info_ptr_t folder_info;
-    model::folder_info_ptr_t folder_info_peer;
-    model::file_infos_map_t *files;
-    model::file_infos_map_t *files_peer;
+    model::folder_info_ptr_t local_folder;
+    model::folder_info_ptr_t peer_folder;
     model::device_ptr_t peer_device;
     model::sequencer_ptr_t sequencer;
     bool auto_launch;
@@ -309,7 +304,7 @@ void test_simple() {
                     create_directories(dir_path);
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto file = files->by_name("some-dir");
+                    auto file = local_folder->get_by_path("some-dir");
                     REQUIRE(file);
                     CHECK(file->is_locally_available());
                     CHECK(file->is_dir());
@@ -328,12 +323,12 @@ void test_simple() {
 
                     REQUIRE(cluster->get_blocks().size() == 0);
 
-                    auto f_1 = files->by_name(name_1.get_full_name());
+                    auto f_1 = local_folder->get_by_path(name_1.get_full_name());
                     REQUIRE(f_1);
                     CHECK(f_1->is_locally_available());
                     CHECK(f_1->is_dir());
 
-                    auto f_2 = files->by_name(name_2.get_full_name());
+                    auto f_2 = local_folder->get_by_path(name_2.get_full_name());
                     REQUIRE(f_2);
                     CHECK(f_2->is_locally_available());
                     CHECK(f_2->is_dir());
@@ -350,7 +345,7 @@ void test_simple() {
 
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto file = files->by_name("abc/empty.file");
+                    auto file = local_folder->get_by_path("abc/empty.file");
                     REQUIRE(file);
                     CHECK(file->is_locally_available());
                     CHECK(!file->is_link());
@@ -370,7 +365,7 @@ void test_simple() {
                         REQUIRE(!ec);
                         builder->scan_start(folder->get_id()).apply(*sup);
 
-                        auto file = files->by_name("symlink");
+                        auto file = local_folder->get_by_path("symlink");
                         REQUIRE(file);
                         CHECK(file->is_locally_available());
                         CHECK(!file->is_file());
@@ -391,7 +386,7 @@ void test_simple() {
                     write_file(file_path, "12345");
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto file = files->by_name(part_path.get_full_name());
+                    auto file = local_folder->get_by_path(part_path.get_full_name());
                     REQUIRE(file);
                     CHECK(file->is_locally_available());
                     CHECK(!file->is_link());
@@ -412,7 +407,7 @@ void test_simple() {
                     write_file(file_path, b1 + b2);
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto file = files->by_name(part_path.get_full_name());
+                    auto file = local_folder->get_by_path(part_path.get_full_name());
                     REQUIRE(file);
                     CHECK(file->is_locally_available());
                     CHECK(!file->is_link());
@@ -434,7 +429,7 @@ void test_simple() {
                     write_file(file_path, b1 + b2 + b3);
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto file = files->by_name(part_path.get_full_name());
+                    auto file = local_folder->get_by_path(part_path.get_full_name());
                     REQUIRE(file);
                     CHECK(file->is_locally_available());
                     CHECK(!file->is_link());
@@ -534,17 +529,17 @@ void test_no_changes() {
                     proto::set_modified_s(pr_file, modified);
 
                     builder->local_update(folder_id, pr_file).apply(*sup);
-                    REQUIRE(files->size() == 1);
-                    auto file_1 = files->by_name(file_name.get_full_name());
+                    REQUIRE(local_folder->get_children().size() == 1);
+                    auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                     file_1->mark_local(false);
                     CHECK(!file_1->is_local());
 
                     builder->scan_start(folder_id).apply(*sup);
                     REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                    REQUIRE(files->size() == 1);
+                    REQUIRE(local_folder->get_children().size() == 1);
 
-                    auto file_2 = files->by_name(file_name.get_full_name());
-                    CHECK(file_1.get() == file_2.get());
+                    auto file_2 = local_folder->get_by_path(file_name.get_full_name());
+                    CHECK(file_1 == file_2);
                     CHECK(file_1->is_local());
                 }
                 SECTION("regular file") {
@@ -564,18 +559,18 @@ void test_no_changes() {
                     proto::add_blocks(pr_file, b);
 
                     builder->local_update(folder_id, pr_file).apply(*sup);
-                    REQUIRE(files->size() == 1);
+                    REQUIRE(local_folder->get_children().size() == 1);
                     REQUIRE(blocks.size() == 1);
-                    auto file_1 = files->by_name(file_name.get_full_name());
+                    auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                     file_1->mark_local(false);
                     CHECK(!file_1->is_local());
 
                     builder->scan_start(folder_id).apply(*sup);
                     REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                    REQUIRE(files->size() == 1);
+                    REQUIRE(local_folder->get_children().size() == 1);
 
-                    auto file_2 = files->by_name(file_name.get_full_name());
-                    CHECK(file_1.get() == file_2.get());
+                    auto file_2 = local_folder->get_by_path(file_name.get_full_name());
+                    CHECK(file_1 == file_2);
                     CHECK(file_1->is_local());
                     REQUIRE(blocks.size() == 1);
 
@@ -606,8 +601,8 @@ void test_no_changes() {
                         proto::set_permissions(pr_file, perms);
 
                         builder->local_update(folder_id, pr_file).apply(*sup);
-                        REQUIRE(files->size() == 1);
-                        auto file_1 = files->by_name(file_name.get_full_name());
+                        REQUIRE(local_folder->get_children().size() == 1);
+                        auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                         file_1->mark_local(false);
                         REQUIRE(file_1->is_link());
                         REQUIRE(file_1->get_link_target() == target.get_full_name());
@@ -615,10 +610,10 @@ void test_no_changes() {
 
                         builder->scan_start(folder_id).apply(*sup);
                         REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                        REQUIRE(files->size() == 1);
+                        REQUIRE(local_folder->get_children().size() == 1);
 
-                        auto file_2 = files->by_name(file_name.get_full_name());
-                        CHECK(file_1.get() == file_2.get());
+                        auto file_2 = local_folder->get_by_path(file_name.get_full_name());
+                        CHECK(file_1 == file_2);
                         CHECK(file_1->is_local());
                     }
                 }
@@ -653,11 +648,11 @@ void test_no_changes() {
                 proto::set_modified_s(pr_file_2, modified_2);
 
                 builder->local_update(folder_id, pr_file_1).local_update(folder_id, pr_file_2).apply(*sup);
-                REQUIRE(files->size() == 2);
+                REQUIRE(local_folder->get_children().size() == 2);
 
-                auto sequence = folder_info->get_max_sequence();
+                auto sequence = local_folder->get_max_sequence();
                 builder->scan_start(folder_id).apply(*sup);
-                CHECK(folder_info->get_max_sequence() == sequence);
+                CHECK(local_folder->get_max_sequence() == sequence);
             }
         }
     };
@@ -673,7 +668,7 @@ void test_deleted() {
             paths.emplace_back(std::string(name));
         }
         void on_diff(const model::diff::local::file_availability_t &diff) noexcept override {
-            available.emplace_back(std::string(diff.name));
+            available.emplace_back(std::string(diff.path.get_full_name()));
         }
 
         void main(const utils::allocator_t &allocator) noexcept override {
@@ -711,18 +706,18 @@ void test_deleted() {
                     builder->local_update(folder->get_id(), pr_file).apply(*sup);
                 }
 
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
 
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 file_1->mark_local(false);
                 CHECK(!file_1->is_local());
 
                 builder->scan_start(folder->get_id()).apply(*sup);
                 REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
 
-                auto file_2 = files->by_name(file_name.get_full_name());
-                CHECK(file_1.get() == file_2.get());
+                auto file_2 = local_folder->get_by_path(file_name.get_full_name());
+                CHECK(file_1 == file_2);
                 CHECK(file_1->is_local());
                 REQUIRE(file_1->is_deleted());
                 CHECK(file_info_t::as_type(file_1->get_type()) == proto::get_type(pr_file));
@@ -739,45 +734,43 @@ void test_deleted() {
                     builder->local_update(folder->get_id(), pr_file);
                 }
                 builder->apply(*sup);
-                REQUIRE(files->size() == 4);
-                for (auto f : *files) {
-                    f->mark_local(false);
-                }
+                REQUIRE(test::count_children(*local_folder) == 4);
+                test::apply_children(*local_folder, [](model::file_info_t &f) { f.mark_local(false); });
 
                 SECTION("whole hierarchy removal") {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                    CHECK(files->size() == 4);
-                    for (auto f : *files) {
-                        CHECK(f->is_local());
-                        CHECK(f->is_deleted());
-                    }
+                    REQUIRE(test::count_children(*local_folder) == 4);
+                    test::apply_children(*local_folder, [](model::file_info_t &f) {
+                        CHECK(f.is_local());
+                        CHECK(f.is_deleted());
+                    });
                 }
                 SECTION("sub hierarchy removal") {
                     create_directories(root_path / "a" / "cc");
                     builder->scan_start(folder->get_id()).apply(*sup);
                     REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                    CHECK(files->size() == 4);
+                    REQUIRE(test::count_children(*local_folder) == 4);
 
-                    auto dir_a = files->by_name("a");
+                    auto dir_a = local_folder->get_by_path("a");
                     REQUIRE(dir_a);
-                    REQUIRE(dir_a->is_local());
-                    REQUIRE(!dir_a->is_deleted());
+                    CHECK(dir_a->is_local());
+                    CHECK(!dir_a->is_deleted());
 
-                    auto dir_cc = files->by_name("a/cc");
+                    auto dir_cc = local_folder->get_by_path("a/cc");
                     REQUIRE(dir_cc);
-                    REQUIRE(dir_cc->is_local());
-                    REQUIRE(!dir_cc->is_deleted());
+                    CHECK(dir_cc->is_local());
+                    CHECK(!dir_cc->is_deleted());
 
-                    auto dir_bb = files->by_name("a/bb");
+                    auto dir_bb = local_folder->get_by_path("a/bb");
                     REQUIRE(dir_bb);
-                    REQUIRE(dir_bb->is_local());
-                    REQUIRE(dir_bb->is_deleted());
+                    CHECK(dir_bb->is_local());
+                    CHECK(dir_bb->is_deleted());
 
-                    auto dir_dd = files->by_name("a/bb/ddd");
+                    auto dir_dd = local_folder->get_by_path("a/bb/ddd");
                     REQUIRE(dir_dd);
-                    REQUIRE(dir_dd->is_local());
-                    REQUIRE(dir_dd->is_deleted());
+                    CHECK(dir_dd->is_local());
+                    CHECK(dir_dd->is_deleted());
                 }
             }
             SECTION("order of deletion (1)") {
@@ -794,10 +787,8 @@ void test_deleted() {
                     builder->local_update(folder->get_id(), pr_file);
                 }
                 builder->apply(*sup);
-                REQUIRE(files->size() == 4);
-                for (auto f : *files) {
-                    f->mark_local(false);
-                }
+                REQUIRE(test::count_children(*local_folder) == 4);
+                test::apply_children(*local_folder, [](model::file_info_t &f) { f.mark_local(false); });
                 paths = {};
                 builder->scan_start(folder->get_id()).apply(*sup);
 
@@ -826,10 +817,8 @@ void test_deleted() {
                     builder->local_update(folder->get_id(), pr_file);
                 }
                 builder->apply(*sup);
-                REQUIRE(files->size() == 10);
-                for (auto f : *files) {
-                    f->mark_local(false);
-                }
+                REQUIRE(test::count_children(*local_folder) == 10);
+                test::apply_children(*local_folder, [](model::file_info_t &f) { f.mark_local(false); });
                 paths = {};
                 builder->scan_start(folder->get_id()).apply(*sup);
 
@@ -911,21 +900,21 @@ void test_changed() {
                 proto::set_size(pr_file, data_1.size() + data_2.size());
 
                 builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
                 REQUIRE(blocks.size() == 2);
 
                 write_file(file_path, "5432109876");
 
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 file_1->mark_local(false);
                 auto seq_1 = file_1->get_sequence();
 
                 builder->scan_start(folder->get_id()).apply(*sup);
                 REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
 
-                CHECK(files->size() == 1);
+                CHECK(test::count_children(*local_folder) == 1);
                 CHECK(blocks.size() == 1);
-                auto file_2 = files->by_name(file_name.get_full_name());
+                auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                 CHECK(file_2->is_local());
                 REQUIRE(file_2->iterate_blocks().get_total() == 1);
                 CHECK(file_2->iterate_blocks().next()->get_hash() == hash_4);
@@ -969,18 +958,18 @@ void test_changed() {
                 }
 
                 builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
                 REQUIRE(blocks.size() == 1);
 
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 file_1->mark_local(false);
                 auto seq_1 = file_1->get_sequence();
 
                 builder->scan_start(folder->get_id()).apply(*sup);
                 REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
 
-                CHECK(files->size() == 1);
-                auto file_2 = files->by_name(file_name.get_full_name());
+                CHECK(test::count_children(*local_folder) == 1);
+                auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                 CHECK(file_2->is_local());
                 REQUIRE(file_2->iterate_blocks().get_total() == 1);
                 CHECK(file_2->iterate_blocks().next()->get_hash() == hash_1);
@@ -1019,17 +1008,17 @@ void test_changed() {
                 }
 
                 builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
 
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 file_1->mark_local(false);
                 auto seq_1 = file_1->get_sequence();
 
                 builder->scan_start(folder->get_id()).apply(*sup);
                 REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
 
-                CHECK(files->size() == 1);
-                auto file_2 = files->by_name(file_name.get_full_name());
+                CHECK(test::count_children(*local_folder) == 1);
+                auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                 CHECK(file_2->is_local());
                 auto seq_2 = file_2->get_sequence();
 
@@ -1045,8 +1034,8 @@ void test_changed() {
                     auto target_1 = utils::make_native_view("/some/where", allocator);
                     create_symlink(target_1, file_path, ec);
                     builder->scan_start(folder->get_id()).apply(*sup);
-                    REQUIRE(files->size() == 1);
-                    auto file_1 = files->by_name(file_path.get_filename());
+                    REQUIRE(test::count_children(*local_folder) == 1);
+                    auto file_1 = local_folder->get_by_path(file_path.get_filename());
                     REQUIRE(file_1);
                     auto seq_1 = file_1->get_sequence();
 
@@ -1058,7 +1047,7 @@ void test_changed() {
                     create_symlink(target_2, file_path);
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto file_2 = files->by_name(file_path.get_filename());
+                    auto file_2 = local_folder->get_by_path(file_path.get_filename());
                     REQUIRE(file_2);
                     auto seq_2 = file_2->get_sequence();
                     CHECK(seq_2 > seq_1);
@@ -1100,21 +1089,21 @@ void test_changed() {
                 proto::set_size(pr_file, data_1.size() + data_2.size());
 
                 builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
                 REQUIRE(blocks.size() == 2);
 
                 write_file(file_path, b1 + b2 + b3);
 
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 file_1->mark_local(false);
                 auto seq_1 = file_1->get_sequence();
 
                 builder->scan_start(folder->get_id()).apply(*sup);
                 REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
 
-                CHECK(files->size() == 1);
+                CHECK(test::count_children(*local_folder) == 1);
                 CHECK(blocks.size() == 3);
-                auto file_2 = files->by_name(file_name.get_full_name());
+                auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                 CHECK(file_2->is_local());
                 REQUIRE(file_2->iterate_blocks().get_total() == 3);
                 REQUIRE(file_2->iterate_blocks(2).next()->get_hash() == hash_3);
@@ -1145,7 +1134,7 @@ void test_type_change() {
             SECTION("has been dir") {
                 proto::set_type(pr_file, proto::FileInfoType::DIRECTORY);
                 builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 REQUIRE(file_1->is_dir());
                 auto seq_1 = file_1->get_sequence();
 
@@ -1153,7 +1142,7 @@ void test_type_change() {
                     write_file(file_path, "");
                     builder->scan_start(folder->get_id()).apply(*sup);
                     REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                    auto file_2 = files->by_name(file_name.get_full_name());
+                    auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                     REQUIRE(file_2->is_file());
                     auto seq_2 = file_2->get_sequence();
                     CHECK(seq_2 > seq_1);
@@ -1163,7 +1152,7 @@ void test_type_change() {
                         create_symlink(utils::make_native_view("/some/where", allocator), file_path);
                         builder->scan_start(folder->get_id()).apply(*sup);
                         REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                        auto file_2 = files->by_name(file_name.get_full_name());
+                        auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                         REQUIRE(file_2->is_link());
                         auto seq_2 = file_2->get_sequence();
                         CHECK(seq_2 > seq_1);
@@ -1173,14 +1162,14 @@ void test_type_change() {
             SECTION("has been regular file") {
                 proto::set_type(pr_file, proto::FileInfoType::FILE);
                 builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                auto file_1 = files->by_name(file_name.get_full_name());
+                auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                 REQUIRE(file_1->is_file());
                 auto seq_1 = file_1->get_sequence();
                 SECTION(" -> dir") {
                     create_directories(file_path);
                     builder->scan_start(folder->get_id()).apply(*sup);
                     REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                    auto file_2 = files->by_name(file_name.get_full_name());
+                    auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                     REQUIRE(file_2->is_dir());
                     auto seq_2 = file_2->get_sequence();
                     CHECK(seq_2 > seq_1);
@@ -1190,7 +1179,7 @@ void test_type_change() {
                         create_symlink(utils::make_native_view("/some/where", allocator), file_path);
                         builder->scan_start(folder->get_id()).apply(*sup);
                         REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                        auto file_2 = files->by_name(file_name.get_full_name());
+                        auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                         REQUIRE(file_2->is_link());
                         auto seq_2 = file_2->get_sequence();
                         CHECK(seq_2 > seq_1);
@@ -1201,14 +1190,14 @@ void test_type_change() {
                 SECTION("has been symlink") {
                     proto::set_type(pr_file, proto::FileInfoType::SYMLINK);
                     builder->local_update(folder->get_id(), pr_file).apply(*sup);
-                    auto file_1 = files->by_name(file_name.get_full_name());
+                    auto file_1 = local_folder->get_by_path(file_name.get_full_name());
                     REQUIRE(file_1->is_link());
                     auto seq_1 = file_1->get_sequence();
                     SECTION(" -> dir") {
                         create_directories(file_path);
                         builder->scan_start(folder->get_id()).apply(*sup);
                         REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                        auto file_2 = files->by_name(file_name.get_full_name());
+                        auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                         REQUIRE(file_2->is_dir());
                         auto seq_2 = file_2->get_sequence();
                         CHECK(seq_2 > seq_1);
@@ -1217,7 +1206,7 @@ void test_type_change() {
                         write_file(file_path, "");
                         builder->scan_start(folder->get_id()).apply(*sup);
                         REQUIRE(folder->get_scan_finish() >= folder->get_scan_start());
-                        auto file_2 = files->by_name(file_name.get_full_name());
+                        auto file_2 = local_folder->get_by_path(file_name.get_full_name());
                         REQUIRE(file_2->is_file());
                         auto seq_2 = file_2->get_sequence();
                         CHECK(seq_2 > seq_1);
@@ -1237,13 +1226,12 @@ void test_resurrection() {
             write_file(root_path / "a/b/c/file.bin", "12345");
 
             builder->scan_start(folder->get_id()).apply(*sup);
-            auto &files = folder_info->get_file_infos();
-            CHECK(files.size() == 4);
+            REQUIRE(test::count_children(*local_folder) == 4);
 
-            auto dir_a = files.by_name("a");
-            auto dir_b = files.by_name("a/b");
-            auto dir_c = files.by_name("a/b/c");
-            auto file = files.by_name("a/b/c/file.bin");
+            auto dir_a = local_folder->get_by_path("a");
+            auto dir_b = local_folder->get_by_path("a/b");
+            auto dir_c = local_folder->get_by_path("a/b/c");
+            auto file = local_folder->get_by_path("a/b/c/file.bin");
 
             REQUIRE(dir_a);
             REQUIRE(dir_b);
@@ -1294,11 +1282,10 @@ void test_partial_scan() {
             write_file(file_1, "12345");
             write_file(file_2, "67890");
             builder->scan_start(folder->get_id()).apply(*sup);
-            auto &files = folder_info->get_file_infos();
-            REQUIRE(files.size() == 6 + 2);
+            REQUIRE(test::count_children(*local_folder) == 6 + 2);
 
-            auto f_1 = files.by_name(narrow(L"а/б/в/файл-1.bin"));
-            auto f_2 = files.by_name(narrow(L"x/y/z/файл-2.bin"));
+            auto f_1 = local_folder->get_by_path(narrow(L"а/б/в/файл-1.bin"));
+            auto f_2 = local_folder->get_by_path(narrow(L"x/y/z/файл-2.bin"));
 
             REQUIRE(f_1);
             REQUIRE(f_2);
@@ -1310,9 +1297,10 @@ void test_partial_scan() {
             write_file(file_2, "6789012345");
             SECTION("existing dir") {
                 auto subdir = GENERATE(L"а", L"а/б", L"а/б/в");
-                builder->scan_start(folder->get_id(), narrow(subdir)).apply(*sup);
+                auto path = utils::path_t::make_generic(narrow(subdir));
+                builder->scan_start(folder->get_id(), std::move(path)).apply(*sup);
                 CHECK(subdir != std::wstring_view());
-                REQUIRE(files.size() == 6 + 2);
+                REQUIRE(test::count_children(*local_folder) == 6 + 2);
                 CHECK(f_1->get_sequence() != seq_1);
                 CHECK(f_2->get_sequence() == seq_2);
             }
@@ -1323,9 +1311,11 @@ void test_partial_scan() {
                 remove_all(root_path / subdir);
                 INFO("subdir: " << subdir);
                 CHECK(subdir != std::string_view{});
-                builder->scan_start(folder->get_id(), narrow(L"а/б/в")).apply(*sup);
-                auto dir = files.by_name(narrow(L"а/б/в"));
+                auto path = utils::path_t::make_generic(narrow(L"а/б/в"));
+                builder->scan_start(folder->get_id(), std::move(path)).apply(*sup);
+                auto dir = local_folder->get_by_path(narrow(L"а/б/в"));
                 REQUIRE(dir);
+#if 0
                 auto aug = folder->get_augmentation().get();
                 auto folder_entity = static_cast<presentation::folder_entity_t *>(aug);
                 auto &a_entity = *folder_entity->get_children().begin();
@@ -1336,15 +1326,17 @@ void test_partial_scan() {
                 auto &presence_stats = presence->get_stats();
                 CHECK(entity_stats.entities == 2);
                 CHECK(entity_stats.entities == presence_stats.local_entries);
+#endif
                 CHECK(!folder->is_suspended());
             }
             SECTION("resurrection") {
                 remove_all(root_path / L"а");
-                auto dir_a = files.by_name(narrow(L"а"));
-                auto dir_x = files.by_name("x");
-                auto dir_b = files.by_name(narrow(L"а/б"));
-                auto dir_c = files.by_name(narrow(L"а/б/в"));
-                builder->scan_start(folder->get_id(), narrow(L"а/б")).apply(*sup);
+                auto dir_a = local_folder->get_by_path(narrow(L"а"));
+                auto dir_x = local_folder->get_by_path("x");
+                auto dir_b = local_folder->get_by_path(narrow(L"а/б"));
+                auto dir_c = local_folder->get_by_path(narrow(L"а/б/в"));
+                auto path = utils::path_t::make_generic(narrow(L"а/б"));
+                builder->scan_start(folder->get_id(), path.clone()).apply(*sup);
 
                 REQUIRE(dir_a->is_deleted());
                 REQUIRE(dir_b->is_deleted());
@@ -1352,7 +1344,7 @@ void test_partial_scan() {
                 CHECK(!dir_x->is_deleted());
 
                 create_directories(root_path / L"а/б/в");
-                builder->scan_start(folder->get_id(), narrow(L"а/б")).apply(*sup);
+                builder->scan_start(folder->get_id(), path.clone()).apply(*sup);
 
                 CHECK(!dir_a->is_deleted());
                 CHECK(!dir_b->is_deleted());
@@ -1390,7 +1382,8 @@ void test_scan_errors() {
         void main(const utils::allocator_t &allocator) noexcept override {
             auto root_path = path_guard.get_view(allocator);
             SECTION("missing start dir (in model)") {
-                builder->scan_start(folder->get_id(), "non-existing-dir").apply(*sup);
+                auto path = utils::path_t::make_generic("non-existing-dir");
+                builder->scan_start(folder->get_id(), path.clone()).apply(*sup);
                 CHECK(!folder->is_scanning());
                 CHECK(folder->get_scan_finish() >= folder->get_scan_start());
                 CHECK(exec_attempts == 0);
@@ -1428,7 +1421,7 @@ void test_scan_errors() {
                         REQUIRE(!folder->is_suspended());
                         CHECK(!folder->is_scanning());
                         CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                        CHECK(files->size() == 0);
+                        CHECK(test::count_children(*local_folder) == 0);
                     } else {
                         INFO("Skipping due to unability to prohibit directories creation");
                     }
@@ -1440,7 +1433,7 @@ void test_scan_errors() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(!folder->is_scanning());
                     CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                    CHECK(files->size() == 0);
+                    CHECK(test::count_children(*local_folder) == 0);
                 }
 #endif
             }
@@ -1453,7 +1446,7 @@ void test_scan_errors() {
                 builder->scan_start(folder->get_id()).apply(*sup);
                 CHECK(!folder->is_scanning());
                 CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                CHECK(files->size() == 0);
+                CHECK(test::count_children(*local_folder) == 0);
             }
             SECTION("scan dir errors") {
                 int mocked = 0;
@@ -1473,7 +1466,7 @@ void test_scan_errors() {
                                     sup->log->info("mocking result {}", generator_type);
                                     if (generator_type == 0) {
                                         scan_task->ec = {};
-                                        auto info = fs::task::scan_dir_t::child_info_t();
+                                        auto info = fs::task::child_info_t();
                                         auto view = scan_task->path.get_view(allocator);
                                         info.path = (view / "xx").detach();
                                         info.ec = ec;
@@ -1500,18 +1493,19 @@ void test_scan_errors() {
                 auto pr_dir = proto::FileInfo{};
                 proto::set_name(pr_dir, "d1");
                 proto::set_sequence(pr_dir, 4);
+                proto::set_type(pr_dir, proto::FileInfoType::DIRECTORY);
                 auto &v = proto::get_version(pr_dir);
                 auto &counter = proto::add_counters(v);
                 proto::set_id(counter, my_short_id);
                 proto::set_value(counter, 1);
                 builder->local_update(folder->get_id(), pr_dir).apply(*sup);
-                CHECK(files->size() == 1);
-                auto dir_file = *files->begin();
+                REQUIRE(test::count_children(*local_folder) == 1);
+                auto dir_file = static_cast<model::file_info_t *>(*local_folder->get_children().begin());
 
                 SECTION("new file") {
                     do_mock(dir_path);
                     builder->scan_start(folder->get_id()).apply(*sup);
-                    CHECK(files->size() == 1);
+                    CHECK(test::count_children(*local_folder) == 1);
                 }
                 SECTION("existing file") {
                     auto pr_file = proto::FileInfo{};
@@ -1525,9 +1519,9 @@ void test_scan_errors() {
 
                     do_mock(dir_path);
                     builder->scan_start(folder->get_id()).apply(*sup);
-                    CHECK(files->size() == 2);
+                    CHECK(test::count_children(*local_folder) == 2);
 
-                    auto file = files->by_name("d1/xx");
+                    auto file = local_folder->get_by_path("d1/xx");
                     CHECK(file->is_locally_available());
                 }
 
@@ -1580,7 +1574,7 @@ void test_read_errors() {
                         builder->scan_start(folder->get_id()).apply(*sup);
                         CHECK(!folder->is_scanning());
                         CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                        CHECK(files->size() == 0);
+                        CHECK(test::count_children(*local_folder) == 0);
                     }
                 }
                 SECTION("small known file") {
@@ -1591,24 +1585,24 @@ void test_read_errors() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(!folder->is_scanning());
                     CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                    REQUIRE(files->size() == 1);
+                    REQUIRE(test::count_children(*local_folder) == 1);
 
-                    auto file_1 = *files->begin();
+                    auto file_1 = static_cast<model::file_info_t *>(*local_folder->get_children().begin());
                     CHECK(!file_1->is_unreachable());
                     CHECK(file_1->is_locally_available());
 
-                    auto max_seq = folder_info->get_max_sequence();
+                    auto max_seq = local_folder->get_max_sequence();
 
                     chmod(file_path, 0);
                     if (read_file(file_path) == "") {
                         builder->scan_start(folder->get_id()).apply(*sup);
                         CHECK(!folder->is_scanning());
                         CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                        REQUIRE(files->size() == 1);
+                        REQUIRE(test::count_children(*local_folder) == 1);
 
                         CHECK(file_1->is_unreachable());
                         CHECK(!file_1->is_locally_available());
-                        CHECK(folder_info->get_max_sequence() == max_seq);
+                        CHECK(local_folder->get_max_sequence() == max_seq);
                     }
                 }
             }
@@ -1665,7 +1659,7 @@ void test_read_errors() {
                 builder->scan_start(folder->get_id()).apply(*sup);
                 CHECK(!folder->is_scanning());
                 CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                CHECK(files->size() == 0);
+                CHECK(test::count_children(*local_folder) == 0);
                 CHECK(hasher->digested_blocks <= block_index + hash_limit);
             }
             if (metadata_comparator.permissions_supported) {
@@ -1679,16 +1673,16 @@ void test_read_errors() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(!folder->is_scanning());
                     CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                    CHECK(files->size() == 3);
+                    CHECK(test::count_children(*local_folder) == 3);
 
-                    auto file_1 = files->by_name(narrow(L"папка"));
-                    auto file_2 = files->by_name(narrow(L"папка/подпапка"));
-                    auto file_3 = files->by_name(narrow(L"папка/подпапка/файл.bin"));
+                    auto file_1 = local_folder->get_by_path(utils::path_t::make_generic(L"папка"));
+                    auto file_2 = local_folder->get_by_path(utils::path_t::make_generic(L"папка/подпапка"));
+                    auto file_3 = local_folder->get_by_path(utils::path_t::make_generic(L"папка/подпапка/файл.bin"));
                     REQUIRE(file_1);
                     REQUIRE(file_2);
                     REQUIRE(file_3);
 
-                    auto max_seq = folder_info->get_max_sequence();
+                    auto max_seq = local_folder->get_max_sequence();
 
                     auto perms = permissions(dir_path);
                     chmod(dir_path, 0);
@@ -1701,8 +1695,8 @@ void test_read_errors() {
 
                         CHECK(!folder->is_scanning());
                         CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                        CHECK(files->size() == 3);
-                        CHECK(folder_info->get_max_sequence() == max_seq);
+                        CHECK(test::count_children(*local_folder) == 3);
+                        CHECK(local_folder->get_max_sequence() == max_seq);
 
                         CHECK(file_1->is_unreachable());
                         CHECK(file_2->is_unreachable());
@@ -1710,8 +1704,8 @@ void test_read_errors() {
 
                         builder->scan_start(folder->get_id()).apply(*sup);
                         CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-                        CHECK(files->size() == 3);
-                        CHECK(folder_info->get_max_sequence() == max_seq);
+                        CHECK(test::count_children(*local_folder) == 3);
+                        CHECK(local_folder->get_max_sequence() == max_seq);
 
                         CHECK(!file_1->is_unreachable());
                         CHECK(!file_2->is_unreachable());
@@ -1741,7 +1735,7 @@ void test_leaks() {
 
             target->do_shutdown();
             sup->do_process();
-            CHECK(files->size() == 0);
+            CHECK(test::count_children(*local_folder) == 0);
 
             hasher->process_requests();
             sup->do_process();
@@ -1767,7 +1761,7 @@ void test_hashing_fail() {
             CHECK(!folder->get_scan_start().is_special());
             CHECK(!folder->get_scan_finish().is_special());
             CHECK(folder->get_scan_finish() >= folder->get_scan_start());
-            CHECK(files->size() == 0);
+            CHECK(test::count_children(*local_folder) == 0);
         }
     };
     F().run();
@@ -1811,7 +1805,7 @@ void test_incomplete() {
                 last_write_time(path, m_time);
                 builder->scan_start(folder->get_id()).apply(*sup);
 
-                CHECK(files->size() == 0);
+                CHECK(test::count_children(*local_folder) == 0);
                 CHECK(!exists(path));
             }
             SECTION("exists only in my model => remove") {
@@ -1823,7 +1817,7 @@ void test_incomplete() {
                     .scan_start(folder->get_id())
                     .apply(*sup);
 
-                CHECK(files->size() == 1);
+                CHECK(test::count_children(*local_folder) == 1);
                 CHECK(!exists(path));
             }
             SECTION("found in peer model, remove") {
@@ -1840,7 +1834,7 @@ void test_incomplete() {
 
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    CHECK(files->size() == 0);
+                    CHECK(test::count_children(*local_folder) == 0);
                 }
                 if (metadata_comparator.permissions_supported) {
                     SECTION("cannot read tmp file") {
@@ -1858,7 +1852,7 @@ void test_incomplete() {
                         chmod(path, 0);
                         if (read_file(path) == "") {
                             builder->scan_start(folder->get_id()).apply(*sup);
-                            CHECK(files->size() == 0);
+                            CHECK(test::count_children(*local_folder) == 0);
                         } else {
                             builder->scan_start(folder->get_id()).apply(*sup);
                             should_not_exist = false;
@@ -1881,14 +1875,14 @@ void test_incomplete() {
 
                     builder->local_update(folder->get_id(), pr_file).apply(*sup);
 
-                    REQUIRE(files->size() == 1);
-                    auto seq_1 = folder_info->get_max_sequence();
+                    REQUIRE(test::count_children(*local_folder) == 1);
+                    auto seq_1 = local_folder->get_max_sequence();
 
                     proto::set_value(counter, 1);
                     builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto seq_2 = folder_info->get_max_sequence();
+                    auto seq_2 = local_folder->get_max_sequence();
                     REQUIRE(seq_1 == seq_2);
                 }
                 if (should_not_exist) {
@@ -1910,26 +1904,26 @@ void test_incomplete() {
                     proto::set_permissions(pr_file, perms);
                     builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
 
-                    auto max_seq = folder_info->get_max_sequence();
+                    auto max_seq = local_folder->get_max_sequence();
                     builder->scan_start(folder->get_id()).apply(*sup);
 
                     CHECK(!exists(path));
                     CHECK(exists(model_path));
                     CHECK(read_file(model_path) == "1234567890");
-                    CHECK(files->size() == 1);
-                    auto f = files->by_name(file_name);
+                    CHECK(test::count_children(*local_folder) == 1);
+                    auto f = local_folder->get_by_path(file_name);
                     REQUIRE(f);
                     CHECK(f->get_size() == 10);
                     REQUIRE(f->iterate_blocks().get_total() == 2);
                     CHECK(f->iterate_blocks(0).next()->get_hash() == hash_1);
                     CHECK(f->iterate_blocks(1).next()->get_hash() == hash_2);
-                    CHECK(folder_info->get_max_sequence() == max_seq + 1);
+                    CHECK(local_folder->get_max_sequence() == max_seq + 1);
 
                     builder->scan_start(folder->get_id()).apply(*sup);
-                    auto f2 = files->by_name(file_name);
-                    CHECK(f2.get() == f.get());
+                    auto f2 = local_folder->get_by_path(file_name);
+                    CHECK(f2 == f);
                     REQUIRE(f2->iterate_blocks().get_total() == 2);
-                    CHECK(folder_info->get_max_sequence() == max_seq + 1);
+                    CHECK(local_folder->get_max_sequence() == max_seq + 1);
                 }
                 SECTION("1st block match") {
                     write_file(path, "1234500000");
@@ -1942,9 +1936,9 @@ void test_incomplete() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(exists(path));
                     CHECK(!exists(model_path));
-                    CHECK(files->size() == 0);
+                    CHECK(test::count_children(*local_folder) == 0);
 
-                    auto peer_file = folder_info_peer->get_file_infos().by_name(file_name);
+                    auto peer_file = peer_folder->get_by_path(file_name);
                     CHECK(peer_file->iterate_blocks(0).current().first->local_file());
                     CHECK(!peer_file->iterate_blocks(1).current().first->local_file());
                 }
@@ -1959,9 +1953,9 @@ void test_incomplete() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(exists(path));
                     CHECK(!exists(model_path));
-                    CHECK(files->size() == 0);
+                    CHECK(test::count_children(*local_folder) == 0);
 
-                    auto peer_file = folder_info_peer->get_file_infos().by_name(file_name);
+                    auto peer_file = peer_folder->get_by_path(file_name);
                     CHECK(!peer_file->iterate_blocks(0).current().first->local_file());
                     CHECK(peer_file->iterate_blocks(1).current().first->local_file());
                 }
@@ -1976,7 +1970,7 @@ void test_incomplete() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(!exists(path));
                     CHECK(!exists(model_path));
-                    CHECK(files->size() == 0);
+                    CHECK(test::count_children(*local_folder) == 0);
                 }
                 SECTION("synchronization lock => ignored") {
                     write_file(path, "0000000000");
@@ -1985,7 +1979,7 @@ void test_incomplete() {
                     proto::set_permissions(pr_file, perms);
                     builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
 
-                    auto f = folder_info_peer->get_file_infos().by_name(file_name);
+                    auto f = peer_folder->get_by_path(file_name);
                     REQUIRE(f);
                     f->synchronizing_lock();
 
@@ -1997,7 +1991,7 @@ void test_incomplete() {
                     builder->scan_start(folder->get_id()).apply(*sup);
                     CHECK(!exists(path));
                     CHECK(!exists(model_path));
-                    CHECK(files->size() == 0);
+                    CHECK(test::count_children(*local_folder) == 0);
                 }
             }
 
@@ -2033,7 +2027,7 @@ void test_traversal() {
             write_file(root_path / "d/d1/file_3.bin", "");
 
             builder->scan_start(folder->get_id()).apply(*sup);
-            REQUIRE(files->size() == 11);
+            REQUIRE(test::count_children(*local_folder) == 11);
             REQUIRE(paths.size() == 11);
 
             // clang-format off
@@ -2102,9 +2096,9 @@ void test_importing() {
                     builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
 
                     builder->scan_start(folder->get_id()).apply(*sup);
-                    REQUIRE(files->size() == 1);
+                    REQUIRE(test::count_children(*local_folder) == 1);
 
-                    auto f = *files->begin();
+                    auto f = static_cast<model::file_info_t *>(*local_folder->get_children().begin());
                     REQUIRE(f);
                     CHECK(f->get_size() == proto::get_size(pr_file));
                     REQUIRE(f->get_version().as_proto() == v);
@@ -2122,9 +2116,9 @@ void test_importing() {
                     builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
 
                     builder->scan_start(folder->get_id()).apply(*sup);
-                    REQUIRE(files->size() == 1);
+                    REQUIRE(test::count_children(*local_folder) == 1);
 
-                    auto f = files->by_name(file_name);
+                    auto f = local_folder->get_by_path(file_name);
                     REQUIRE(f);
                     CHECK(f->get_size() == proto::get_size(pr_file));
                     REQUIRE(f->get_version().as_proto() == v);
@@ -2153,16 +2147,17 @@ void test_importing() {
                 builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
 
                 builder->scan_start(folder->get_id()).apply(*sup);
-                REQUIRE(files->size() == 1);
+                REQUIRE(test::count_children(*local_folder) == 1);
 
-                auto f = files->by_name(file_name);
+                auto f = local_folder->get_by_path(file_name);
                 REQUIRE(f);
                 CHECK(f->get_size() == proto::get_size(pr_file));
                 REQUIRE(f->get_version().as_proto() == v);
             }
             SECTION("deleted") {
                 SECTION("single deleted file") {
-                    auto path = root_path / L"файл.bin";
+                    auto model_path = utils::path_t::make_generic(L"файл.bin");
+                    auto path = root_path / model_path;
                     auto pr_file = proto::FileInfo();
                     proto::set_name(pr_file, path.get_filename());
                     proto::set_sequence(pr_file, 4);
@@ -2177,11 +2172,9 @@ void test_importing() {
                     builder->make_index(sha256, folder->get_id()).add(pr_file, peer_device).finish().apply(*sup);
 
                     builder->scan_start(folder->get_id()).apply(*sup);
+                    REQUIRE(test::count_children(*local_folder) == 1);
 
-                    auto fi_my = folder->get_folder_infos().by_device(*my_device);
-                    auto &files_my = fi_my->get_file_infos();
-                    REQUIRE(files_my.size() == 1);
-                    auto file = files_my.by_name(path.get_filename());
+                    auto file = local_folder->get_by_path(path.get_filename());
                     REQUIRE(file->get_version().as_proto() == v);
                     CHECK(!exists(path));
                 }
@@ -2216,12 +2209,11 @@ void test_importing() {
 
                     builder->scan_start(folder->get_id()).apply(*sup);
 
-                    auto &files_my = folder_info->get_file_infos();
-                    REQUIRE(files_my.size() == 2);
+                    REQUIRE(test::count_children(*local_folder) == 2);
 
-                    auto file_1 = files_my.by_name(dir_path.get_full_name());
+                    auto file_1 = local_folder->get_by_path(dir_path);
                     REQUIRE(file_1->get_version().as_proto() == v);
-                    auto file_2 = files_my.by_name(file_path.get_full_name());
+                    auto file_2 = local_folder->get_by_path(file_path);
                     REQUIRE(file_2->get_version().as_proto() == v);
 
                     CHECK(is_empty(root_path));
@@ -2270,7 +2262,7 @@ void test_concurrency() {
                 }
             }
             builder->scan_start(folder->get_id()).apply(*sup);
-            REQUIRE(files->size() == 1 + N * (M + 1));
+            REQUIRE(test::count_children(*local_folder) == 1 + N * (M + 1));
 
             interrupts = 0;
             remove_all(root_path / "sub-dir");
@@ -2302,7 +2294,7 @@ void test_races() {
                 target->do_shutdown();
                 sup->do_process();
 
-                CHECK(files->size() == 0);
+                REQUIRE(test::count_children(*local_folder) == 0);
                 CHECK(hasher->digested_blocks == 0);
             }
         }

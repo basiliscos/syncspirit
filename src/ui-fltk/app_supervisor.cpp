@@ -28,11 +28,9 @@
 #include "model/diff/modify/update_peer.h"
 #include "model/diff/modify/share_folder.h"
 #include "model/diff/peer/update_folder.h"
-#include "presentation/entity.h"
-#include "presentation/folder_entity.h"
-#include "presentation/folder_presence.h"
-#include "utils/format.hpp"
+#include "updates_monitor.h"
 #include "utils/io.h"
+#include "utils/format.hpp"
 #include "utils/path_view.hpp"
 #include "utils/path_utils.h"
 #include "utils/log-setup.h"
@@ -49,14 +47,15 @@
 
 using namespace syncspirit;
 using namespace syncspirit::fltk;
-using namespace syncspirit::presentation;
 
 static auto MAX_DEPTH = std::numeric_limits<std::int32_t>::max();
 static auto UPDATE_DELAY = r::pt::milliseconds{100};
 
+#if 0
 using entities_ptrs_t = std::pmr::unordered_set<const entity_t *>;
 using entities_t = std::pmr::unordered_set<entity_ptr_t>;
 using guards_t = std::pmr::vector<entity_t::monitor_guard_t>;
+#endif
 using shared_device_t = std::pmr::vector<syncspirit::model::device_t *>;
 
 namespace {
@@ -65,6 +64,7 @@ r::plugin::resource_id_t interrupt = 0;
 } // namespace resource
 } // namespace
 
+#if 0
 struct app_monitor_t final : entities_monitor_t {
     app_monitor_t(entities_t &deleted_, entities_ptrs_t &updated_) : deleted{deleted_}, updated{updated_} {}
     void on_delete(entity_t &entity) noexcept override {
@@ -89,6 +89,7 @@ struct app_context_attachment {
     guards_t &guards;
     app_monitor_t &monitor;
 };
+#endif
 
 db_info_viewer_guard_t::db_info_viewer_guard_t(main_window_t *main_window_) : main_window{main_window_} {}
 db_info_viewer_guard_t::db_info_viewer_guard_t(db_info_viewer_guard_t &&other) { *this = std::move(other); }
@@ -145,7 +146,8 @@ app_supervisor_t::app_supervisor_t(config_t &config)
 }
 
 app_supervisor_t::~app_supervisor_t() {
-    delayed_items.clear();
+    delayed_augmentations.clear();
+    delayed_entities.clear();
     detach_main_window();
     utils::get_root_logger()->debug("~app_supervisor_t()");
 }
@@ -216,8 +218,9 @@ void app_supervisor_t::on_model_response(model::message::model_response_t &res) 
 void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload::apply_context_t &context) noexcept {
     auto buffer = std::array<std::byte, 16 * 1024>();
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
-    auto allocator = std::pmr::polymorphic_allocator<std::string>(&pool);
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
 
+#if 0
     auto updated_entities = entities_ptrs_t(allocator);
     auto deleted_entities = entities_t(allocator);
     auto monitor = app_monitor_t(deleted_entities, updated_entities);
@@ -234,9 +237,10 @@ void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload
     }
 
     auto attachment = app_context_attachment{guards, monitor};
-    context.custom_payload = &attachment;
+#endif
+    auto updates_monitor = updates_monitor_t(delayed_augmentations, delayed_entities);
+    context.custom_payload = &updates_monitor;
     process_impl(diff, context);
-
     if (context.message_payload) {
         for (auto it = begin(callbacks); it != end(callbacks); ++it) {
             if (it->get() == context.message_payload) {
@@ -248,6 +252,7 @@ void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload
         }
     }
 
+#if 0
     for (auto &entity : deleted_entities) {
         updated_entities.erase(entity.get());
     }
@@ -261,6 +266,7 @@ void app_supervisor_t::process(model::diff::cluster_diff_t &diff, model::payload
             }
         }
     }
+#endif
 }
 
 void app_supervisor_t::on_local_ready(model::message::local_ready_t &) noexcept {
@@ -442,34 +448,40 @@ auto app_supervisor_t::apply(const model::diff::advance::advance_t &diff, void *
     auto r = parent_t::apply(diff, custom);
     if (r) {
         auto folder = cluster->get_folders().by_id(diff.folder_id);
-        auto augmentation = folder->get_augmentation().get();
-        auto folder_entity = static_cast<presentation::folder_entity_t *>(augmentation);
-        if (folder_entity) {
-            auto &folder_infos = folder->get_folder_infos();
-            auto local_fi = folder_infos.by_device(*cluster->get_device());
-            auto file_name = proto::get_name(diff.proto_local);
-            auto local_file = local_fi->get_file_infos().by_name(file_name);
-            if (local_file) {
-                auto entity = folder_entity->on_insert(*local_file, *local_fi);
-                if (entity) {
+        auto local_fi = folder->get_folder_info(*cluster->get_device());
+        auto file_name = proto::get_name(diff.proto_local);
+        auto local_file = local_fi->get_by_path(file_name);
+        if (local_file) {
+            auto parent_presence = local_file->get_parent();
+            auto &parent_aug = parent_presence->get_augmentation();
+            if (parent_aug) {
+                auto parent_item = static_cast<presence_item_t *>(parent_aug.get());
+                auto mask = mask_nodes();
+                parent_item->show_child(*local_file->get_entity(), mask);
+            }
+        }
+#if 0
+            auto entity = local_file->get_entity();
+            if (entity) {
+                auto parent_entity = entity->get_parent();
+                auto& parent_entity_aug = parent_entity->get_augmentation();
+                if (parent_entity_aug) { // is parent entity shown?
                     auto mask = mask_nodes();
-                    for (auto presence : entity->get_presences()) {
-                        using F = presence_t::features_t;
-                        if (!(presence->get_features() & F::missing)) {
-                            auto parent_presence = presence->get_parent();
-                            if (parent_presence) {
-                                auto aug = parent_presence->get_augmentation().get();
-                                if (aug) {
-                                    auto parent_item = static_cast<presence_item_t *>(aug);
-                                    parent_item->show_child(*presence, mask);
-                                    parent_item->tree()->redraw();
-                                }
+                    for (auto c : parent_entity->get_children()) {
+                        auto parent_presence = c->get_parent();
+                        if (parent_presence) {
+                            auto aug = parent_presence->get_augmentation().get();
+                            if (aug) {
+                                auto parent_item = static_cast<presence_item_t *>(aug);
+                                parent_item->show_child(*c, mask);
+                                parent_item->tree()->redraw();
                             }
                         }
                     }
                 }
             }
         }
+#endif
     }
     return r;
 }
@@ -482,12 +494,12 @@ auto app_supervisor_t::apply(const model::diff::modify::upsert_folder_t &diff, v
         auto folder = cluster->get_folders().by_id(folder_id);
         if (!folder->get_augmentation()) {
             auto folders_node = static_cast<tree_item::folders_t *>(folders);
-            auto folder_entity = folder_entity_ptr_t(new folder_entity_t(folder));
-            folders_node->add_folder(*folder_entity);
-            folder->set_augmentation(folder_entity);
+            folders_node->add_folder(*folder);
+#if 0
             auto ctx = static_cast<model::payload::apply_context_t *>(custom);
             auto attachment = static_cast<app_context_attachment *>(ctx->custom_payload);
             attachment->guards.emplace_back(folder_entity->monitor(&attachment->monitor));
+#endif
         }
     }
     return r;
@@ -501,15 +513,12 @@ auto app_supervisor_t::apply(const model::diff::modify::upsert_folder_info_t &di
         auto &device = *cluster->get_devices().by_sha256(diff.device_id);
         auto folder_info = folder.is_shared_with(device);
         if (&device != cluster->get_device()) {
-            auto augmentation = folder.get_augmentation().get();
-            auto folder_entity = static_cast<presentation::folder_entity_t *>(augmentation);
-            auto folder_presence = folder_entity->on_insert(*folder_info);
-            if (folder_presence) {
+            if (folder_info) {
                 auto devices_node = static_cast<tree_item::devices_t *>(devices);
                 auto peer_node = devices_node->get_peer(device);
                 auto folders_node = static_cast<tree_item::peer_folders_t *>(peer_node->get_folders());
-                if (!folder_presence->get_augmentation()) {
-                    folders_node->add_folder(*folder_presence);
+                if (!folder_info->get_augmentation()) {
+                    folders_node->add_folder(*folder_info);
                 }
             }
         }
@@ -537,34 +546,33 @@ auto app_supervisor_t::apply(const model::diff::peer::update_folder_t &diff, voi
         }
 
         auto peer = devices_map.by_sha256(diff.peer_id);
-        auto &peer_fi = *folder->get_folder_infos().by_device(*peer);
-        auto &files_map = peer_fi.get_file_infos();
+        auto &peer_fi = *folder->get_folder_info(*peer);
         auto folder_aug = folder->get_augmentation().get();
-        auto folder_entity = static_cast<presentation::folder_entity_t *>(folder_aug);
         auto mask = mask_nodes();
         for (auto &file : diff.files) {
             auto file_name = proto::get_name(file);
-            auto file_info = files_map.by_name(file_name);
+            auto file_info = peer_fi.get_by_path(file_name);
             auto augmentation = file_info->get_augmentation().get();
             if (!augmentation) {
-                auto entity = folder_entity->on_insert(*file_info, peer_fi);
-                if (entity) {
-                    auto parent_entity = entity->get_parent();
-                    if (parent_entity) {
-                        for (auto device : shared_devices) {
-                            auto presence = entity->get_presence(device);
-                            auto parent = presence->get_parent();
-                            if (!parent) {
-                                parent = parent_entity->get_presence(device);
-                            }
-                            if (parent) {
-                                auto parent_aug = parent->get_augmentation().get();
-                                if (parent_aug) {
-                                    auto parent_item = static_cast<presence_item_t *>(parent_aug);
-                                    parent_item->show_child(*presence, mask);
-                                }
+                auto entity = file_info->get_entity();
+                auto parent_entity = entity->get_parent();
+                if (parent_entity) {
+                    for (auto device : shared_devices) {
+                        auto presence = entity->get_presence(device);
+                        // presence might be null if not exis in folder_info
+#if 0
+                        auto parent = presence->get_parent();
+                        if (!parent) {
+                            parent = parent_entity->get_presence(device);
+                        }
+                        if (parent) {
+                            auto parent_aug = parent->get_augmentation().get();
+                            if (parent_aug) {
+                                auto parent_item = static_cast<presence_item_t *>(parent_aug);
+                                parent_item->show_child(*entity, mask);
                             }
                         }
+#endif
                     }
                 }
             }
@@ -619,9 +627,7 @@ void app_supervisor_t::commit_loading() noexcept {
         auto &folder = it.item;
         auto text = fmt::format("building model of cluster folder '{}'({}) ...", folder->get_label(), folder->get_id());
         main_window->set_splash_text(text);
-        auto folder_entity = folder_entity_ptr_t(new folder_entity_t(folder));
-        folders_node->add_folder(*folder_entity);
-        folder->set_augmentation(folder_entity);
+        folders_node->add_folder(*folder);
     }
 
     auto devices_node = static_cast<tree_item::devices_t *>(devices);
@@ -693,11 +699,10 @@ void app_supervisor_t::redisplay_nodes(bool refresh_labels) {
     log->debug("redisplay_nodes, mask: {:#x}", mask);
 
     for (auto &it_f : cluster->get_folders()) {
-        for (auto &it : it_f.item->get_folder_infos()) {
-            auto generic_augmentation = it.item->get_augmentation();
-            if (generic_augmentation) {
-                auto presence = static_cast<presentation::presence_t *>(generic_augmentation.get());
-                auto item = dynamic_cast<presence_item_t *>(presence->get_augmentation().get());
+        for (auto p : it_f.item->get_presences()) {
+            auto aug = p->get_augmentation();
+            if (aug) {
+                auto item = dynamic_cast<presence_item_t *>(aug.get());
                 if (item) {
                     item->show(mask, refresh_labels, MAX_DEPTH);
                 }
@@ -770,8 +775,8 @@ void app_supervisor_t::set_hide_to_tray(bool value) {
 }
 
 std::uint32_t app_supervisor_t::mask_nodes() const noexcept {
-    using F = syncspirit::presentation::presence_t::features_t;
     auto r = std::uint32_t{0};
+    using F = syncspirit::model::presence_t::features_t;
     if (!app_config.fltk_config.display_deleted) {
         r |= F::deleted;
     }
@@ -847,14 +852,24 @@ void app_supervisor_t::soft_restart() {
 }
 
 void app_supervisor_t::on_frame_render_timer(r::request_id_t, bool cancelled) noexcept {
-    auto items = std::move(delayed_items);
     if (!cancelled) {
         main_window->on_frame_render();
-        for (auto &item : items) {
-            if (item->use_count() > 1) {
-                item->on_update();
+
+        auto augs = std::move(delayed_augmentations);
+        for (auto &aug : augs) {
+            if (aug->use_count() > 1 && owner) {
+                aug->do_update();
             }
         }
+        auto entities = std::move(delayed_entities);
+        for (auto &e : entities) {
+            auto &aug = e->get_augmentation();
+            if (aug) {
+                auto own_aug = static_cast<augmentation_base_t *>(aug.get());
+                own_aug->do_update();
+            }
+        }
+
         if (devices) {
             devices->on_frame_render();
         }

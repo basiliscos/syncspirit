@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.19)
-project (syncspirit VERSION 0.4.8)
+project (syncspirit VERSION 0.5.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -214,6 +214,8 @@ add_library(syncspirit_core
     src/model/misc/file_block.cpp
     src/model/misc/file_iterator.cpp
     src/model/misc/file_matcher.cpp
+    src/model/misc/folder_info_iterator.cpp
+    src/model/misc/orphaned_files.cpp
     src/model/misc/orphaned_blocks.cpp
     src/model/misc/postponed_files.cpp
     src/model/misc/resolver.cpp
@@ -225,6 +227,7 @@ add_library(syncspirit_core
     src/model/device.cpp
     src/model/device_id.cpp
     src/model/device_state.cpp
+    src/model/entity.cpp
     src/model/file_info.cpp
     src/model/folder.cpp
     src/model/folder_data.cpp
@@ -233,6 +236,7 @@ add_library(syncspirit_core
     src/model/ignored_folder.cpp
     src/model/pending_device.cpp
     src/model/pending_folder.cpp
+    src/model/presence.cpp
     src/model/remote_view.cpp
     src/model/some_device.cpp
     src/model/version.cpp
@@ -263,16 +267,6 @@ add_library(syncspirit_core
     src/net/local_keeper/folder_slave.cpp
     src/net/local_keeper/stack_context.cpp
     src/net/local_keeper/stack.cpp
-    src/presentation/entity.cpp
-    src/presentation/cluster_file_presence.cpp
-    src/presentation/file_entity.cpp
-    src/presentation/folder_entity.cpp
-    src/presentation/folder_presence.cpp
-    src/presentation/local_file_presence.cpp
-    src/presentation/missing_file_presence.cpp
-    src/presentation/orphans.cpp
-    src/presentation/peer_file_presence.cpp
-    src/presentation/presence.cpp
     src/proto/bep_support.cpp
     src/proto/discovery_support.cpp
     src/proto/luhn32.cpp
@@ -302,6 +296,8 @@ add_library(syncspirit_core
     src/utils/tls.cpp
     src/utils/uri.cpp
     src/utils/utf8.cpp
+    src/model/presence.h
+    src/fs/task/child_info.h
 )
 
 set_source_files_properties(
@@ -382,7 +378,6 @@ if (SYNCSPIRIT_BUILD_TESTS)
 endif()
 
 add_subdirectory("src/ui-daemon")
-
 if (SYNCSPIRIT_FRONTEND_FLTK)
     add_subdirectory("src/ui-fltk")
 endif()

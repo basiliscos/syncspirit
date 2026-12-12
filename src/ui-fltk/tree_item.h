@@ -18,6 +18,7 @@ namespace diff = model::diff;
 
 struct static_table_t;
 struct node_visitor_t;
+struct updates_monitor_t;
 
 struct tree_item_t : Fl_Tree_Item {
     using parent_t = Fl_Tree_Item;
@@ -37,9 +38,10 @@ struct tree_item_t : Fl_Tree_Item {
     virtual void on_open();
     virtual void on_close();
     virtual void on_frame_render();
+    virtual void on_model_update(updates_monitor_t &) noexcept;
 
     void select_other();
-    augmentation_ptr_t get_proxy();
+    augmentation_ptr_t &get_proxy() noexcept;
 
     template <typename Fn> auto within_tree(Fn &&fn) {
         using result_t = decltype(fn());

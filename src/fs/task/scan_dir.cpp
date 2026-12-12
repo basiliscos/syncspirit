@@ -22,7 +22,7 @@ using namespace syncspirit::fs::task;
 // inverse files sorting as files will be inversed again (inderectly) by
 // stack structure
 struct comparator_t {
-    bool operator()(const scan_dir_t::child_info_t &lhs, const scan_dir_t::child_info_t &rhs) const noexcept {
+    bool operator()(const child_info_t &lhs, const child_info_t &rhs) const noexcept {
         auto l_dir = lhs.file_type == utils::file_type_t::DIRECTORY;
         auto r_dir = rhs.file_type == utils::file_type_t::DIRECTORY;
         if (l_dir xor r_dir) {
@@ -33,13 +33,14 @@ struct comparator_t {
     }
 };
 
-scan_dir_t::scan_dir_t(utils::path_t path_, presentation::presence_ptr_t presence_, utils::path_t single_child_,
-                       bool notify_, bool recurse_, bool requires_refinement_) noexcept
+scan_dir_t::scan_dir_t(utils::path_t path_, model::presence_ptr_t presence_, utils::path_t single_child_,
+                       child_ready_ptr_t child_ready_, bool notify_, bool recurse_, bool requires_refinement_) noexcept
     : path{std::move(path_)}, presence{std::move(presence_)},
       ec(utils::make_error_code(utils::error_code_t::no_action)), single_child{std::move(single_child_)},
-      notify{notify_ ? 1u : 0}, recurse{recurse_ ? 1u : 0}, requires_refinement{requires_refinement_ ? 1u : 0} {}
+      child_ready{std::move(child_ready_)}, notify{notify_ ? 1u : 0}, recurse{recurse_ ? 1u : 0},
+      requires_refinement{requires_refinement_ ? 1u : 0} {}
 
-bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexcept {
+bool scan_dir_t::process(fs_slave_t &, execution_context_t &context) noexcept {
     ec = {};
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
@@ -58,7 +59,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
                 if (single_child.empty() || single_child == child_name) {
                     swprintf(ptr, L"\\%ls", child_name.data());
                     auto full_name = std::wstring_view(buff, wpath.size() + child_name.size() + 1);
-                    auto child_info = task::scan_dir_t::child_info_t{};
+                    auto child_info = child_info_t{};
                     auto is_dir = child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
                     auto sz = static_cast<std::int64_t>((child_data.nFileSizeHigh * (MAXDWORD + 1)) +
                                                         child_data.nFileSizeLow);
@@ -97,7 +98,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
                     auto child_path = dir_view / utils::make_native_view(name, context.allocator);
                     auto child_stats = utils::get_stats(child_path, ec);
                     if (!ec && child_stats.supported) {
-                        auto child_info = task::scan_dir_t::child_info_t{};
+                        auto child_info = child_info_t{};
                         child_info.path = child_path.detach();
                         child_info.file_type = child_stats.file_type;
                         child_info.permissions = child_stats.permissions;

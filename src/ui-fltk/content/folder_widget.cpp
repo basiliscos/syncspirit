@@ -14,7 +14,6 @@
 #include "model/diff/local/scan_request.h"
 #include "file_matching_widget.h"
 #include "presence_item.h"
-#include "presentation/folder_presence.h"
 #include "proto/proto-helpers-db.h"
 #include "proto/proto-helpers-db.h"
 #include "static_table.h"
@@ -34,7 +33,6 @@
 
 using namespace syncspirit;
 using namespace model::diff;
-using namespace syncspirit::presentation;
 using namespace syncspirit::fltk;
 using namespace syncspirit::fltk::content;
 
@@ -97,9 +95,9 @@ struct base_table_t : syncspirit::fltk::static_table_t {
     inline bool is_remote() const noexcept { return container.is_remote(); }
     inline bool is_candidate() const noexcept { return container.is_candidate(); }
 
-    folder_presence_t &get_presence() const {
+    model::folder_info_t &get_presence() const {
         auto &tree_item = static_cast<presence_item_t &>(container.container);
-        return static_cast<folder_presence_t &>(tree_item.get_presence());
+        return static_cast<model::folder_info_t &>(*tree_item.get_presence());
     }
 
     const model::folder_t &get_folder() const noexcept { return *container.folder; }
@@ -576,12 +574,12 @@ struct base_table_t : syncspirit::fltk::static_table_t {
             }
         }
 
-        if ((is_local() || is_remote()) && entries_cell) {
+        if ((is_local() || is_remote()) && entities_cell) {
             auto &p = get_presence();
             auto &stats = p.get_stats();
-            auto max_sequence = p.get_folder_info().get_max_sequence();
-            entries_cell->update(fmt::format("{}", stats.entities));
-            entries_size_cell->update(get_file_size(stats.size));
+            auto max_sequence = p.get_max_sequence();
+            entities_cell->update(fmt::format("{}", stats.entities));
+            entities_size_cell->update(get_file_size(stats.size));
             max_sequence_cell->update(fmt::format("{}", max_sequence));
         }
     }
@@ -650,8 +648,8 @@ struct base_table_t : syncspirit::fltk::static_table_t {
     }
 
   protected:
-    static_string_provider_ptr_t entries_cell;
-    static_string_provider_ptr_t entries_size_cell;
+    static_string_provider_ptr_t entities_cell;
+    static_string_provider_ptr_t entities_size_cell;
     static_string_provider_ptr_t max_sequence_cell;
     static_string_provider_ptr_t scan_start_cell;
     static_string_provider_ptr_t scan_finish_cell;
@@ -808,12 +806,12 @@ struct details_table_t final : base_table_t {
         data.push_back({"pull order", make_pull_order(is_remote())});
 
         if (local_or_remote) {
-            entries_cell = new static_string_provider_t();
-            entries_size_cell = new static_string_provider_t();
+            entities_cell = new static_string_provider_t();
+            entities_size_cell = new static_string_provider_t();
             max_sequence_cell = new static_string_provider_t();
 
-            data.push_back({"cluster/local entries", entries_cell});
-            data.push_back({"entries size", entries_size_cell});
+            data.push_back({"cluster/local entities", entities_cell});
+            data.push_back({"entities size", entities_size_cell});
             data.push_back({"max sequence", max_sequence_cell});
         }
 
@@ -1278,11 +1276,10 @@ void folder_widget_t::create_or_update() noexcept {
     if (shared_with_orig.size()) {
         auto folder = cluster.get_folders().by_id(folder_orig->get_id());
         auto orphaned_blocks = model::orphaned_blocks_t{};
-        auto &folder_infos = folder->get_folder_infos();
         for (auto it : shared_with_orig) {
             auto &device = it.item;
             if (!ctx.shared_with.by_sha256(device->device_id().get_sha256())) {
-                auto folder_info = folder_infos.by_device(*device);
+                auto folder_info = folder->get_folder_info(*device);
                 if (folder_info) {
                     log->info("going to unshare folder '{}' with {}({})", folder->get_label(), device->get_name(),
                               device->device_id().get_short());

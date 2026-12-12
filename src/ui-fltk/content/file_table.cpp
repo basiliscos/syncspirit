@@ -7,13 +7,11 @@
 #include "utils.hpp"
 #include "proto/proto-helpers-bep.h"
 #include "model/diff/local/scan_request.h"
-#include "presentation/cluster_file_presence.h"
-#include "presentation/folder_presence.h"
 
 #include <memory_resource>
 #include <algorithm>
 
-using namespace syncspirit::presentation;
+using namespace syncspirit::model;
 using namespace syncspirit::fltk;
 using namespace syncspirit::fltk::content;
 
@@ -22,10 +20,12 @@ using F = presence_t::features_t;
 static constexpr size_t max_history_records = 5;
 static constexpr int padding = 2;
 
-static inline bool is_scan_enabled(presence_t &p) {
-    using F = presence_t::features_t;
-    auto f = p.get_features();
-    return (f & ~F::deleted) && (f & F::cluster) && (f & F::local) && (f & F::directory);
+static inline bool is_scan_enabled(presence_t *p) {
+    if (p) {
+        auto f = p->get_features();
+        return (f & ~F::deleted) && (f & F::cluster) && (f & F::local) && (f & F::directory);
+    }
+    return false;
 }
 
 namespace {
@@ -54,7 +54,7 @@ static auto make_actions(file_table_t &container) -> widgetable_ptr_t {
 
         Fl_Widget *create_widget(int x, int y, int w, int h) override {
             auto &container = static_cast<file_table_t &>(this->container);
-            auto &presence = container.container.get_presence();
+            auto presence = container.container.get_presence();
 
             auto group = new Fl_Group(x, y, w, h);
             group->begin();
@@ -83,21 +83,15 @@ static auto make_actions(file_table_t &container) -> widgetable_ptr_t {
 
 } // namespace
 
-static presence_t *resolve_presence(presence_t *source) {
-    if (source->get_features() & F::missing) {
-        auto best = source->get_entity()->get_best();
-        return const_cast<presence_t *>(best);
-    }
-    return source;
+static file_info_t *resolve_presence(presence_item_t &pi) {
+    auto source = pi.get_presence();
+    return static_cast<file_info_t *>(source ? source : pi.get_entity().get_best());
 }
 
 file_table_t::file_table_t(presence_item_t &container_, int x, int y, int w, int h)
     : parent_t(x, y, w, h), container{container_}, displayed_versions{0} {
 
-    auto presence = resolve_presence(&container.get_presence());
-    assert(presence->get_features() & F::cluster);
-    auto cluster_presence = static_cast<cluster_file_presence_t *>(presence);
-    auto &entity = cluster_presence->get_file_info();
+    auto &entity = *resolve_presence(container);
     auto data = table_rows_t();
 
     name_cell = new static_string_provider_t("");
@@ -111,9 +105,9 @@ file_table_t::file_table_t(presence_item_t &container_, int x, int y, int w, int
     modified_s_cell = new static_string_provider_t("");
     modified_ns_cell = new static_string_provider_t("");
     symlink_target_cell = new static_string_provider_t("");
-    entries_cell = new static_string_provider_t("");
-    entries_size_cell = new static_string_provider_t("");
-    local_entries_cell = new static_string_provider_t("");
+    entities_cell = new static_string_provider_t("");
+    entities_size_cell = new static_string_provider_t("");
+    local_entities_cell = new static_string_provider_t("");
     notice_cell = new static_string_provider_t("");
 
     data.push_back({"name", name_cell});
@@ -133,9 +127,9 @@ file_table_t::file_table_t(presence_item_t &container_, int x, int y, int w, int
     data.push_back({"is_deleted", make_checkbox(*this, entity.is_deleted())});
     data.push_back({"no_permissions", make_checkbox(*this, entity.get_permissions().absent)});
     data.push_back({"symlink_target", symlink_target_cell});
-    data.push_back({"entries", entries_cell});
-    data.push_back({"entries size", entries_size_cell});
-    data.push_back({"cluster/local/avail", local_entries_cell});
+    data.push_back({"entities", entities_cell});
+    data.push_back({"entities size", entities_size_cell});
+    data.push_back({"cluster/local/avail", local_entities_cell});
     data.push_back({"", notice_cell});
     data.push_back({"actions", make_actions(*this)});
 
@@ -151,18 +145,14 @@ void file_table_t::refresh() {
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = allocator_t(&pool);
 
-    auto presence = resolve_presence(&container.get_presence());
-    assert(presence->get_features() & F::cluster);
-    auto cluster_presence = static_cast<cluster_file_presence_t *>(presence);
-    auto &file_info = cluster_presence->get_file_info();
+    auto &file_info = *resolve_presence(container);
 
-    auto device = presence->get_device();
+    auto device = file_info.get_device();
     auto &devices = container.supervisor.get_cluster()->get_devices();
     auto data = table_rows_t();
     auto modified_s = file_info.get_modification().seconds;
     auto modified_date = model::pt::from_time_t(modified_s);
     auto version = file_info.get_version();
-    auto &stats = presence->get_stats();
 
     name_cell->update(file_info.get_name()->get_full_name());
     device_cell->update(fmt::format("{} ({})", device->get_name(), device->device_id().get_short()));
@@ -205,6 +195,8 @@ void file_table_t::refresh() {
         insert_row("modification", new static_string_provider_t(std::move(label)), 5 + i);
     }
     auto blocks_count = file_info.iterate_blocks().get_total();
+    auto &presence_stats = file_info.get_stats();
+    auto &entity_stats = file_info.get_entity()->get_stats();
 
     block_size_cell->update(std::to_string(file_info.get_block_size()));
     blocks_cell->update(std::to_string(blocks_count));
@@ -212,28 +204,26 @@ void file_table_t::refresh() {
     modified_s_cell->update(fmt::format("{}", modified_s));
     modified_ns_cell->update(fmt::format("{}", file_info.get_modification().ns));
     symlink_target_cell->update(file_info.get_link_target());
-    entries_cell->update(fmt::format("{}", stats.entities));
-    entries_size_cell->update(get_file_size(stats.size));
-
-    auto entries_stats = fmt::format("{}/{}/{}", stats.cluster_entries, stats.entities, stats.local_entries);
-    local_entries_cell->update(entries_stats);
+    auto entities_stats = fmt::format("{}/{}/{}", presence_stats.cluster_entities, entity_stats.entities,
+                                      presence_stats.available_entities);
+    local_entities_cell->update(entities_stats);
+    entities_cell->update(fmt::format("{}", entity_stats.entities));
+    entities_size_cell->update(get_file_size(entity_stats.size));
 
     redraw();
 }
 
 void file_table_t::on_scan() {
     auto &sup = container.supervisor;
-    auto &presence = container.get_presence();
-    if (is_scan_enabled(presence)) {
-        auto &cluster_presence = static_cast<cluster_file_presence_t &>(presence);
-        auto &entity = cluster_presence.get_file_info();
-        auto subdir = entity.get_name()->get_full_name();
-        auto parent = presence.get_parent();
+    auto &file_info = *resolve_presence(container);
+    if (is_scan_enabled(&file_info)) {
+        auto subdir = file_info.get_name()->get_full_name();
+        auto parent = file_info.get_parent();
         while (auto prev = parent->get_parent()) {
             parent = prev;
         }
-        auto folder_presence = static_cast<folder_presence_t *>(parent);
-        auto folder_id = folder_presence->get_folder_info().get_folder()->get_id();
+        auto folder_info = static_cast<folder_info_t *>(parent);
+        auto folder_id = folder_info->get_folder()->get_id();
         auto diff = model::diff::cluster_diff_ptr_t{};
         diff = new model::diff::local::scan_request_t(folder_id, subdir);
         sup.send_model<model::payload::model_update_t>(std::move(diff), this);

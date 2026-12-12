@@ -37,7 +37,7 @@ TEST_CASE("cluster modifications from ui", "[model]") {
         CHECK(folder->get_path().get_full_name() == path);
         CHECK(folder->get_cluster() == cluster);
 
-        auto fi = folder->get_folder_infos().by_device(*my_device);
+        auto fi = folder->get_folder_info(*my_device);
         REQUIRE(fi);
         CHECK(fi->get_max_sequence() == 0);
         CHECK(fi->get_index() != 0);
@@ -53,7 +53,7 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             REQUIRE(builder.share_folder(peer_id.get_sha256(), id).apply());
             auto folder = folders.by_id(id);
             REQUIRE(folder);
-            auto fi_peer = folder->get_folder_infos().by_device(*peer_device);
+            auto fi_peer = folder->get_folder_info(*peer_device);
             REQUIRE(fi_peer);
             CHECK(fi_peer->get_device() == peer_device);
             CHECK(fi_peer->get_max_sequence() == 0);
@@ -67,7 +67,6 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             db::set_path(db_folder, path);
 
             auto &db_fi = db::get_folder_info(db_pf);
-            db::set_max_sequence(db_fi, 2345);
             db::set_index_id(db_fi, 12);
 
             auto uf = pending_folder_t::create(sequencer->next_uuid(), db_pf, peer_device->device_id()).value();
@@ -78,8 +77,8 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             auto folder = folders.by_id(id);
             REQUIRE(folder);
             REQUIRE(folder->is_shared_with(*peer_device));
-            auto fi_peer = folder->get_folder_infos().by_device(*peer_device);
-            auto fi_my = folder->get_folder_infos().by_device(*my_device);
+            auto fi_peer = folder->get_folder_info(*peer_device);
+            auto fi_my = folder->get_folder_info(*my_device);
             REQUIRE(fi_my);
             REQUIRE(fi_peer);
 
@@ -91,18 +90,14 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             auto pr_file_1 = proto::FileInfo();
             proto::set_name(pr_file_1, "a.txt");
             proto::set_sequence(pr_file_1, 1l);
-            proto::set_size(pr_file_1, 10);
             auto &pr_version = proto::get_version(pr_file_1);
             proto::add_counters(pr_version, proto::Counter(peer_device->device_id().get_uint(), 0));
+            proto::set_size(pr_file_1, 10);
 
-            auto &b1 = proto::add_blocks(pr_file_1);
-            proto::set_size(b1, 5);
-            proto::set_hash(b1, utils::sha256_digest(as_bytes("12345")).value());
+            auto pr_file_2 = pr_file_1;
+            auto b1 = test::append_block(pr_file_1, "12345");
+            auto b2 = test::append_block(pr_file_1, "567890");
             auto bi_1 = block_info_t::create(b1).value();
-
-            auto &b2 = proto::add_blocks(pr_file_1);
-            proto::set_size(b2, 5);
-            proto::set_hash(b2, utils::sha256_digest(as_bytes("567890")).value());
             auto bi_2 = block_info_t::create(b2).value();
 
             auto &blocks = cluster->get_blocks();
@@ -110,16 +105,19 @@ TEST_CASE("cluster modifications from ui", "[model]") {
             blocks.put(bi_2);
 
             auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file_1, fi_peer).value();
-            fi_peer->add_strict(file_peer);
             file_peer->assign_block(bi_1.get(), 0);
             file_peer->assign_block(bi_2.get(), 1);
+            fi_peer->add_file(*file_peer);
+            file_peer->commit({});
 
-            auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file_1, fi_my).value();
-            fi_my->add_strict(file_my);
-            file_my->assign_block(bi_2.get(), 1);
+            test::append_block(pr_file_2, "12345");
+            auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file_2, fi_my).value();
+            file_my->assign_block(bi_1.get(), 0);
+            fi_my->add_file(*file_my);
+            file_my->commit({});
 
             REQUIRE(builder.unshare_folder(*fi_peer).apply());
-            REQUIRE(!folder->get_folder_infos().by_device(*peer_device));
+            REQUIRE(!folder->get_folder_info(*peer_device));
             REQUIRE(cluster->get_blocks().size() == 1);
             REQUIRE(!folder->is_shared_with(*peer_device));
         }

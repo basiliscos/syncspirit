@@ -70,7 +70,7 @@ auto update_peer_t::apply_impl(apply_controller_t &controller, void *custom) con
             LOG_ERROR(log, "applying update_peer_t, device {} fail: {}", peer->device_id(), code);
             return code;
         }
-        peer->notify_update();
+        peer->notify_update(custom);
     }
     LOG_TRACE(log, "applying update_peer_t, device {}", peer->device_id());
     return applicator_t::apply_sibling(controller, custom);

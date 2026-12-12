@@ -47,6 +47,8 @@
 #include "utils/path_view.hpp"
 #include <string_view>
 #include <cstring>
+#include <algorithm>
+#include <iterator>
 
 namespace syncspirit::net {
 
@@ -397,6 +399,8 @@ void db_actor_t::on_cluster_load_trigger(message::load_cluster_trigger_t &) noex
     if (files.size()) {
         files_next = files.data();
     }
+    auto unpacked_files = unpacked_files_t();
+    unpacked_files.reserve(files.size());
 
     auto p = payload::partial_load_t{
         std::move(diff),
@@ -406,6 +410,7 @@ void db_actor_t::on_cluster_load_trigger(message::load_cluster_trigger_t &) noex
         blocks_next,
         std::move(files),
         files_next,
+        std::move(unpacked_files),
         std::move(folder_infos_uuids),
         {},
         std::move(txn),
@@ -481,11 +486,9 @@ void db_actor_t::on_patrial_load(partial_load_t &message) noexcept {
         assert(ptr < end);
         auto chunk_end = std::min(ptr + max_files, end);
         auto count = chunk_end - ptr;
-        auto items = load::file_infos_t::container_t();
         LOG_INFO(log, "on_patrial_load, unpacking {} files ({} of {} are done)", count, ptr - begin, p.files.size());
-        items.reserve(count);
         while (ptr != chunk_end) {
-            using item_t = decltype(items)::value_type;
+            using item_t = unpacked_files_t::value_type;
             auto data = ptr->value;
             auto db_fi = db::FileInfo();
             if (auto left = db::decode(ptr->value, db_fi); left) {
@@ -516,20 +519,40 @@ void db_actor_t::on_patrial_load(partial_load_t &message) noexcept {
                     }
                 }
                 if (success) {
-                    items.emplace_back(item_t{key, std::move(db_fi)});
+                    p.unpacked_files.emplace_back(item_t{key, std::move(db_fi)});
                 } else {
                     p.corrupted_files.emplace(utils::bytes_t(key));
                 }
             }
             ++ptr;
         }
-        p.next = p.next->assign_sibling(new load::file_infos_t(std::move(items)));
         if (ptr < end) {
-            p.next = p.next->assign_sibling(new load::interrupt_t());
             p.files_next = ptr;
         } else {
             p.files_next = {};
         }
+    }
+    if (!bounce_again && !p.unpacked_files.empty() && !p.files_next) {
+        LOG_DEBUG(log, "sorting {} unpacked files", p.unpacked_files.size());
+        auto comparator = [](auto &a, auto &b) { return db::get_name(a.second) < db::get_name(b.second); };
+        std::sort(p.unpacked_files.begin(), p.unpacked_files.end(), comparator);
+        auto ptr = p.unpacked_files.data();
+        auto chunks = 0;
+        auto end = ptr + p.unpacked_files.size();
+        for (std::size_t i = 0; i < p.unpacked_files.size(); i += max_files_per_diff) {
+            auto piece_end = std::min(ptr + max_files_per_diff, end);
+            auto items = load::file_infos_t::container_t();
+            items.reserve(piece_end - ptr);
+            std::move(ptr, piece_end, std::back_inserter(items));
+            p.next = p.next->assign_sibling(new load::file_infos_t(std::move(items)));
+            ptr = piece_end;
+            if (ptr < end) {
+                p.next = p.next->assign_sibling(new load::interrupt_t());
+            }
+            ++chunks;
+        }
+        LOG_DEBUG(log, "split {} files into {} chunks ", p.unpacked_files.size(), chunks);
+        p.unpacked_files.clear();
     }
 
     if (bounce_again) {
@@ -933,19 +956,16 @@ auto db_actor_t::operator()(const model::diff::modify::upsert_folder_info_t &dif
 
     auto device = cluster->get_devices().by_sha256(diff.device_id);
     auto folder = cluster->get_folders().by_id(diff.folder_id);
-    auto folder_info = folder->get_folder_infos().by_device(*device);
+    auto folder_info = folder->get_folder_info(*device);
 
-    auto r = save_folder_info(*folder_info, custom);
-    if (!r) {
-        return r.assume_error();
+    if (folder_info) {
+        auto r = save_folder_info(*folder_info, custom);
+        if (!r) {
+            return r.assume_error();
+        }
     }
 
-    r = diff.visit_next(*this, custom);
-    if (!r) {
-        return r.assume_error();
-    }
-
-    return r;
+    return diff.visit_next(*this, custom);
 }
 
 auto db_actor_t::operator()(const model::diff::advance::advance_t &diff, void *custom) noexcept
@@ -956,10 +976,10 @@ auto db_actor_t::operator()(const model::diff::advance::advance_t &diff, void *c
 
     auto folder = cluster->get_folders().by_id(diff.folder_id);
     if (folder && !folder->is_suspended()) {
-        auto folder_info = folder->get_folder_infos().by_device(*cluster->get_device());
+        auto folder_info = folder->get_folder_info(*cluster->get_device());
         if (folder_info) {
             auto name = proto::get_name(diff.proto_local);
-            auto file = folder_info->get_file_infos().by_name(name);
+            auto file = folder_info->get_by_path(name);
             if (file) {
                 auto &txn = *get_txn().assume_value();
 
@@ -976,7 +996,7 @@ auto db_actor_t::operator()(const model::diff::advance::advance_t &diff, void *c
                 }
 
                 auto folder_infos = reinterpret_cast<folder_infos_set_t *>(custom);
-                folder_infos->emplace(folder_info.get());
+                folder_infos->emplace(folder_info);
             } else {
                 LOG_WARN(log, "file '{}' is missing in a model", name);
             }
@@ -1003,33 +1023,41 @@ auto db_actor_t::operator()(const model::diff::peer::update_folder_t &diff, void
     }
     auto &txn = *txn_opt.assume_value();
 
+    auto buffer = std::array<std::byte, 1024 * 32>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     auto folder = cluster->get_folders().by_id(diff.folder_id);
-    auto folder_info = folder->get_folder_infos().by_device_id(diff.peer_id);
+    auto device = cluster->get_devices().by_sha256(diff.peer_id);
+    if (device) {
+        auto folder_info = folder->get_folder_info(*device);
+        if (folder_info) {
 
-    auto fi_key = folder_info->get_key();
-    auto fi_data = folder_info->serialize();
-    auto r = db::save({fi_key, fi_data}, txn);
-    if (!r) {
-        return r.assume_error();
-    }
+            auto fi_key = folder_info->get_key();
+            auto fi_data = folder_info->serialize();
+            auto r = db::save({fi_key, fi_data}, txn);
+            if (!r) {
+                return r.assume_error();
+            }
 
-    auto &files_map = folder_info->get_file_infos();
-    for (const auto &f : diff.files) {
-        auto name = proto::get_name(f);
-        auto file = files_map.by_name(name);
-        LOG_TRACE(log, "saving '{}', seq. = {}", *file, file->get_sequence());
-        unsigned char key[model::file_info_t::data_length + 1];
-        key[0] = db::prefix::file_info;
-        auto id = file->get_full_id();
-        std::copy(id.begin(), id.end(), key + 1);
-        auto data = file->serialize();
-        auto r = db::save({key, data}, txn);
-        if (!r) {
-            return r.assume_error();
+            for (const auto &f : diff.files) {
+                auto name = proto::get_name(f);
+                auto path = utils::make_generic_view(name, allocator);
+                auto file = folder_info->get_by_path(path);
+                LOG_TRACE(log, "saving '{}', seq. = {}", *file, file->get_sequence());
+                unsigned char key[model::file_info_t::data_length + 1];
+                key[0] = db::prefix::file_info;
+                auto id = file->get_full_id();
+                std::copy(id.begin(), id.end(), key + 1);
+                auto data = file->serialize();
+                auto r = db::save({key, data}, txn);
+                if (!r) {
+                    return r.assume_error();
+                }
+            }
         }
     }
 
-    r = diff.visit_next(*this, custom);
+    auto r = diff.visit_next(*this, custom);
     if (!r) {
         return r.assume_error();
     }

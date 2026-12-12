@@ -211,7 +211,7 @@ void controller_actor_t::send_new_indices() noexcept {
             auto peer_folder = folder.is_shared_with(*peer);
             if (peer_folder) {
                 auto &local_device = *cluster->get_device();
-                auto local_folder = folder.get_folder_infos().by_device(local_device);
+                auto local_folder = folder.get_folder_info(local_device);
                 auto local_sha256 = local_device.device_id().get_sha256();
                 auto remote_view = remote_views.get(local_sha256, folder.get_id());
                 if (remote_view) {

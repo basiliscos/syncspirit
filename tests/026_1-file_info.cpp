@@ -35,7 +35,6 @@ TEST_CASE("file-info", "[model]") {
 
     db::FolderInfo db_folder_info;
     db::set_index_id(db_folder_info, 2);
-    db::set_max_sequence(db_folder_info, 3);
     auto folder_info = folder_info_t::create(sequencer->next_uuid(), db_folder_info, my_device, folder).value();
 
     proto::FileInfo pr_fi;
@@ -48,23 +47,6 @@ TEST_CASE("file-info", "[model]") {
     proto::add_counters(proto::get_version(pr_fi), proto::Counter(my_device->device_id().get_uint(), 0));
 
     auto fi = file_info_t::create(sequencer->next_uuid(), pr_fi, folder_info).value();
-    auto map = file_infos_map_t{};
-
-    map.put(fi);
-    CHECK(map.by_name(name) == fi);
-    CHECK(map.by_sequence(proto::get_sequence(pr_fi)) == fi);
-
-    auto [begin, end] = map.range(0, 10);
-    CHECK(std::distance(begin, end) == 1);
-    CHECK(*begin == fi);
-
-    map.remove(fi);
-    fi->set_sequence(10);
-
-    map.put(fi);
-    CHECK(map.by_name(proto::get_name(pr_fi)) == fi);
-    CHECK(map.by_sequence(10) == fi);
-    CHECK(!map.by_sequence(proto::get_sequence(pr_fi)));
 
     auto conflict_name = fi->make_conflicting_name(allocator);
     auto cn = std::string(conflict_name.get_full_name());
@@ -88,32 +70,32 @@ TEST_CASE("file_info_t::local_file", "[model]") {
     REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
 
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = folder->get_folder_infos();
-    auto folder_my = folder_infos.by_device(*my_device);
-    auto folder_peer = folder_infos.by_device(*peer_device);
+    auto folder_my = folder->get_folder_info(*my_device);
+    auto folder_peer = folder->get_folder_info(*peer_device);
 
     auto pr_file = proto::FileInfo();
     proto::set_name(pr_file, "a.txt");
+    auto path = utils::path_t::make_generic(proto::get_name(pr_file));
 
     auto &v = proto::get_version(pr_file);
     proto::add_counters(v, proto::Counter(1, 1));
 
     SECTION("no local file") {
         auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file, folder_peer).value();
-        CHECK(!folder_my->get_file_infos().by_name("a.txt"));
+        CHECK(!folder_my->get_by_path(path));
         CHECK(file_peer->is_locally_available());
     }
 
     SECTION("there is identical local file") {
         proto::set_sequence(pr_file, folder_my->get_max_sequence() + 1);
         auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file, folder_my).value();
-        REQUIRE(folder_my->add_strict(file_my));
+        folder_my->add_file(*file_my);
 
         proto::set_sequence(pr_file, folder_peer->get_max_sequence() + 1);
         auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file, folder_peer).value();
-        REQUIRE(folder_peer->add_strict(file_peer));
+        folder_peer->add_file(*file_peer);
 
-        auto lf = folder_my->get_file_infos().by_name(file_peer->get_name()->get_full_name());
+        auto lf = folder_my->get_by_path(*file_peer->get_name());
         REQUIRE(lf);
         REQUIRE(lf == file_my);
     }
@@ -133,8 +115,7 @@ TEST_CASE("file_info_t::check_consistency", "[model]") {
     REQUIRE(builder.apply());
 
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = folder->get_folder_infos();
-    auto folder_my = folder_infos.by_device(*my_device);
+    auto folder_my = folder->get_folder_info(*my_device);
 
     auto pr_file = proto::FileInfo();
     proto::set_name(pr_file, "a.txt");
@@ -153,7 +134,8 @@ TEST_CASE("file_info_t::check_consistency", "[model]") {
     REQUIRE(bbb);
 
     REQUIRE(builder.local_update(folder->get_id(), pr_file).apply());
-    auto file_my = folder_my->get_file_infos().by_name(proto::get_name(pr_file));
+    auto path = utils::path_t::make_generic(proto::get_name(pr_file));
+    auto file_my = folder_my->get_by_path(path);
     CHECK(file_my->get_size() == 5);
 }
 
@@ -171,8 +153,7 @@ TEST_CASE("file_info_t::create, inconsistent source", "[model]") {
     REQUIRE(builder.apply());
 
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = folder->get_folder_infos();
-    auto folder_my = folder_infos.by_device(*my_device);
+    auto folder_my = folder->get_folder_info(*my_device);
 
     auto pr_block = proto::BlockInfo();
     proto::set_size(pr_block, 131072);
@@ -205,8 +186,7 @@ TEST_CASE("file_info_t::get_size", "[model]") {
     REQUIRE(builder.apply());
 
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = folder->get_folder_infos();
-    auto folder_local = folder_infos.by_device(*local_device);
+    auto folder_local = folder->get_folder_info(*local_device);
 
     auto b_hash = utils::sha256_digest(as_bytes("12345")).value();
     auto pr_block = proto::BlockInfo();
@@ -270,8 +250,7 @@ TEST_CASE("file_info_t::update", "[model]") {
     REQUIRE(builder.apply());
 
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = folder->get_folder_infos();
-    auto folder_local = folder_infos.by_device(*local_device);
+    auto folder_local = folder->get_folder_info(*local_device);
 
     auto pr_block = proto::BlockInfo();
     proto::set_size(pr_block, 5);
@@ -359,8 +338,7 @@ TEST_CASE("file_info_t::make_conflicting_name for wstrings", "[model]") {
     REQUIRE(builder.apply());
 
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = folder->get_folder_infos();
-    auto folder_local = folder_infos.by_device(*local_device);
+    auto folder_local = folder->get_folder_info(*local_device);
 
     auto name = boost::nowide::narrow(L"папка/файл.1ц");
 

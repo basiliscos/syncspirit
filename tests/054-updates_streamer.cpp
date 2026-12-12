@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2023-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2023-2026 Ivan Baidakou
 
 #include "test-utils.h"
 #include "access.h"
@@ -51,7 +51,7 @@ TEST_CASE("updates_streamer", "[model]") {
         }
     }
 
-    auto my_folder = folder->get_folder_infos().by_device(*my_device);
+    auto my_folder = folder->get_folder_info(*my_device);
 
     int seq = 1;
     auto add_file = [&](const char *name) {
@@ -63,7 +63,8 @@ TEST_CASE("updates_streamer", "[model]") {
         proto::add_counters(v, proto::Counter(my_device->device_id().get_uint(), 0));
 
         auto f = file_info_t::create(sequencer->next_uuid(), pr_file, my_folder).value();
-        my_folder->add_strict(f);
+        my_folder->add_file(*f);
+        f->commit({});
         return f;
     };
 
@@ -75,8 +76,8 @@ TEST_CASE("updates_streamer", "[model]") {
         auto f2 = add_file("b.txt");
 
         auto streamer = model::updates_streamer_t(*cluster, *peer_device);
-        CHECK(streamer.next() == update_t(f1, my_folder.get(), true));
-        CHECK(streamer.next() == update_t(f2, my_folder.get(), false));
+        CHECK(streamer.next() == update_t(f1, my_folder, true));
+        CHECK(streamer.next() == update_t(f2, my_folder, false));
         CHECK(streamer.next() == update_t({}, {}, false));
     }
 
@@ -97,7 +98,7 @@ TEST_CASE("updates_streamer", "[model]") {
         add_remote(my_folder->get_index(), f1->get_sequence());
 
         auto streamer = model::updates_streamer_t(*cluster, *peer_device);
-        CHECK(streamer.next() == update_t(f2, my_folder.get(), false));
+        CHECK(streamer.next() == update_t(f2, my_folder, false));
         CHECK(streamer.next() == update_t({}, {}, false));
     }
 
@@ -109,13 +110,31 @@ TEST_CASE("updates_streamer", "[model]") {
 
         auto f1 = add_file("a.txt");
         streamer.on_update(*f1, *my_folder);
-        CHECK(streamer.next() == update_t(f1, my_folder.get(), true));
+        CHECK(streamer.next() == update_t(f1, my_folder, true));
+        CHECK(streamer.next() == update_t({}, {}, false));
+    }
+
+    SECTION("3 files, 2nd updated, outdated isn't streamed") {
+        auto f1 = add_file("a.txt");
+        auto f2 = add_file("b.txt");
+        auto f3 = add_file("c.txt");
+        add_remote(my_folder->get_index(), 0);
+
+        auto streamer = model::updates_streamer_t(*cluster, *peer_device);
+        CHECK(streamer.next() == update_t(f1, my_folder, true));
+
+        auto f2_proto = f2->as_proto();
+        REQUIRE(builder.local_update(my_folder->get_folder()->get_id(), f2_proto).apply());
+
+        streamer.on_update(*f2, *my_folder);
+        CHECK(streamer.next() == update_t(f3, my_folder, false));
+        CHECK(streamer.next() == update_t(f2, my_folder, false));
         CHECK(streamer.next() == update_t({}, {}, false));
     }
 
     SECTION("empty streamer ignores updates") {
         add_remote(0, seq);
-        auto peer_folder = folder->get_folder_infos().by_device(*peer_device);
+        auto peer_folder = folder->get_folder_info(*peer_device);
         REQUIRE(builder.unshare_folder(*peer_folder).apply());
 
         auto streamer = model::updates_streamer_t(*cluster, *peer_device);
@@ -135,13 +154,29 @@ TEST_CASE("updates_streamer", "[model]") {
         auto streamer = model::updates_streamer_t(*cluster, *peer_device);
 
         f1->set_sequence(++seq);
-        my_folder->add_strict(f1);
+        f1->commit({});
 
         streamer.on_update(*f1, *my_folder);
 
-        CHECK(streamer.next() == update_t(f2, my_folder.get(), true));
-        CHECK(streamer.next() == update_t(f1, my_folder.get(), false));
-        REQUIRE(streamer.next() == update_t({}, {}, false));
+        CHECK(streamer.next() == update_t(f2, my_folder, true));
+        CHECK(streamer.next() == update_t(f1, my_folder, false));
+        CHECK(streamer.next() == update_t({}, {}, false));
+    }
+
+    SECTION("2 files, no update") {
+        add_remote(my_folder->get_index(), 0);
+
+        auto f1 = add_file("a.txt");
+        auto f2 = add_file("b.txt");
+
+        auto streamer = model::updates_streamer_t(*cluster, *peer_device);
+        CHECK(streamer.next() == update_t(f1, my_folder, true));
+
+        auto &folder_type = ((model::folder_data_t *)folder.get())->access<test::to::folder_type>();
+        folder_type = db::FolderType::receive;
+        streamer.on_remote_refresh();
+
+        CHECK(streamer.next() == update_t({}, {}, false));
     }
 
     SECTION("no files streaming for receive-only folder") {

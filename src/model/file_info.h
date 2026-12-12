@@ -15,6 +15,7 @@
 #include "utils/timestamp.h"
 #include "misc/map.hpp"
 #include "misc/uuid.h"
+#include "presence.h"
 #include "block_info.h"
 #include "version.h"
 #include "proto/proto-fwd.hpp"
@@ -39,22 +40,7 @@ using file_info_ptr_t = intrusive_ptr_t<file_info_t>;
 
 struct path_guard_t;
 
-struct SYNCSPIRIT_API file_info_t {
-
-    // clang-format off
-    enum flags_t: std::uint16_t {
-        f_type_file        = 1 << 0,
-        f_type_dir         = 1 << 1,
-        f_type_link        = 1 << 2,
-        f_deleted          = 1 << 3,
-        f_invalid          = 1 << 4,
-        f_synchronizing    = 1 << 6,
-        f_unreachable      = 1 << 7,
-        f_local            = 1 << 8,
-        f_available        = 1 << 9,
-    };
-    // clang-format on
-
+struct SYNCSPIRIT_API file_info_t : presence_t {
     static constexpr std::uintptr_t LOCAL_MASK = 1 << 0;
     static constexpr std::uintptr_t PTR_MASK = ~LOCAL_MASK;
 
@@ -111,14 +97,15 @@ struct SYNCSPIRIT_API file_info_t {
     static decomposed_key_t decompose_key(utils::bytes_view_t key);
 
     static inline std::uint16_t as_flags(proto::FileInfoType type) noexcept {
-        return type == proto::FileInfoType::DIRECTORY ? f_type_dir
-               : type == proto::FileInfoType::SYMLINK ? f_type_link
-                                                      : f_type_file;
+        return type == proto::FileInfoType::DIRECTORY ? features_t::directory
+               : type == proto::FileInfoType::SYMLINK ? features_t::symblink
+                                                      : features_t::file;
     }
 
     static inline proto::FileInfoType as_type(std::uint16_t flags) noexcept {
         using T = proto::FileInfoType;
-        return flags & file_info_t::f_type_dir ? T::DIRECTORY : flags & file_info_t::f_type_link ? T::SYMLINK : T::FILE;
+        using F = features_t;
+        return flags & F::directory ? T::DIRECTORY : flags & F::symblink ? T::SYMLINK : T::FILE;
     }
 
     ~file_info_t();
@@ -138,8 +125,9 @@ struct SYNCSPIRIT_API file_info_t {
     const utils::path_ptr_t &get_name() const noexcept;
     inline version_t &get_version() noexcept { return version; }
     inline const version_t &get_version() const noexcept { return version; }
+    file_info_t *get_sibling_file(const device_t *) noexcept;
 
-    inline std::int64_t get_sequence() const noexcept { return sequence; }
+    inline std::int64_t get_sequence() const noexcept { return max_sequence; }
     void set_sequence(std::int64_t value) noexcept;
 
     inline blocks_iterator_t iterate_blocks(std::uint32_t start_index = 0) const noexcept {
@@ -149,19 +137,19 @@ struct SYNCSPIRIT_API file_info_t {
     void remove_blocks() noexcept;
     void assign_block(model::block_info_t *block, size_t index) noexcept;
 
-    inline std::uint16_t get_type() const noexcept { return flags & 0b111; }
-    inline bool is_file() const noexcept { return flags & f_type_file; }
-    inline bool is_dir() const noexcept { return flags & f_type_dir; }
-    inline bool is_link() const noexcept { return flags & f_type_link; }
-    inline bool is_deleted() const noexcept { return flags & f_deleted; }
-    inline bool is_invalid() const noexcept { return flags & f_invalid; }
-    inline bool is_unreachable() const noexcept { return flags & f_unreachable; }
-    inline bool is_local() const noexcept { return flags & f_local; }
+    inline std::uint16_t get_type() const noexcept { return features & 0b111; }
+    inline bool is_file() const noexcept { return features & features_t::file; }
+    inline bool is_dir() const noexcept { return features & features_t::directory; }
+    inline bool is_link() const noexcept { return features & features_t::symblink; }
+    inline bool is_deleted() const noexcept { return features & features_t::deleted; }
+    inline bool is_invalid() const noexcept { return features & features_t::invalid; }
+    inline bool is_unreachable() const noexcept { return features & features_t::unreachable; }
+    inline bool is_local() const noexcept { return features & features_t::local; }
 
     std::int64_t get_size() const noexcept;
 
     std::int32_t get_block_size() const noexcept {
-        auto has_blocks = (flags & f_type_file && !content.file.blocks.empty());
+        auto has_blocks = (is_file() && !content.file.blocks.empty());
         if (has_blocks) {
             auto &blocks = content.file.blocks;
             auto ptr = reinterpret_cast<std::uintptr_t>(blocks.front());
@@ -179,7 +167,7 @@ struct SYNCSPIRIT_API file_info_t {
     bool is_locally_available() const noexcept;
 
     std::string_view get_link_target() const noexcept {
-        if (flags & f_type_link) {
+        if (is_link()) {
             auto &container = content.non_file.symlink_target;
             return {container.data(), container.size()};
         }
@@ -213,18 +201,11 @@ struct SYNCSPIRIT_API file_info_t {
 
     utils::poly_path_view_t make_conflicting_name(const utils::allocator_t &) const noexcept;
 
-    inline void refcouner_inc() const noexcept { ++counter; }
-    inline std::uint32_t refcouner_dec() const noexcept { return --counter; }
-    inline std::uint32_t use_count() const noexcept { return counter; }
-
-    void set_augmentation(augmentation_t &value) noexcept;
-    void set_augmentation(augmentation_ptr_t value) noexcept;
-    augmentation_ptr_t &get_augmentation() noexcept;
-    void notify_update() noexcept;
-
     template <typename T> auto &access() noexcept;
     template <typename T> auto &access() const noexcept;
 
+    void commit(void *custom) noexcept;
+    void commit_removal() noexcept;
     void recheck(const folder_info_t &folder_info) noexcept;
 
   private:
@@ -258,25 +239,16 @@ struct SYNCSPIRIT_API file_info_t {
     utils::path_ptr_t name;
     utils::timestamp_t modification;
     std::uint64_t modified_by;
-    std::int64_t sequence;
+    std::int64_t max_sequence = 0;
     utils::permissions_t permissions;
 
     content_t content;
     version_t version;
-    std::uint16_t flags = 0;
-    mutable std::uint16_t counter = 0;
+    // mutable std::uint16_t counter = 0;
 
     friend struct blocks_iterator_t;
     friend struct model::blocks_iterator_t;
 };
-
-inline void intrusive_ptr_add_ref(const file_info_t *ptr) noexcept { ptr->refcouner_inc(); }
-
-inline void intrusive_ptr_release(const file_info_t *ptr) noexcept {
-    if (ptr->refcouner_dec() == 0) {
-        delete ptr;
-    }
-}
 
 namespace details {
 
@@ -322,39 +294,6 @@ using file_map_base_t = mi::multi_index_container<
 // clang-format on
 
 } // namespace file_details
-
-struct files_map_t : file_details::file_map_base_t {
-    using parent_t = file_details::file_map_base_t;
-    files_map_t() = default;
-    files_map_t(const files_map_t &) = delete;
-
-    bool put(const model::file_info_ptr_t &item, bool replace = true) noexcept {
-        auto [it, inserted] = parent_t::emplace(item);
-        if (!inserted && replace) {
-            return parent_t::replace(it, item);
-        }
-        return inserted;
-    }
-};
-
-struct SYNCSPIRIT_API file_infos_map_t : private file_details::file_map_base_t {
-    using parent_t = file_details::file_map_base_t;
-    using seq_projection_t = std::remove_cv_t<decltype(std::declval<parent_t>().template get<1>())>;
-    using seq_iterator_t = decltype(std::declval<seq_projection_t>().begin());
-    using range_t = std::pair<seq_iterator_t, seq_iterator_t>;
-
-    using parent_t::begin;
-    using parent_t::clear;
-    using parent_t::end;
-    using parent_t::size;
-
-    bool put(const model::file_info_ptr_t &item, bool replace = true) noexcept;
-    void remove(const model::file_info_ptr_t &item) noexcept;
-    file_info_ptr_t by_name(std::string_view name) const noexcept;
-    file_info_ptr_t by_sequence(std::int64_t sequence) const noexcept;
-    seq_projection_t &sequence_projection() noexcept;
-    range_t range(std::int64_t lower, std::int64_t upper) noexcept;
-};
 
 using file_infos_set_t = std::unordered_set<file_info_ptr_t>;
 

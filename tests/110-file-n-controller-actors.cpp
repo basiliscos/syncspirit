@@ -254,7 +254,7 @@ void test_fs_actor_error() {
                 .apply(*sup, controller_actor.get());
 
             auto folder = cluster->get_folders().by_id(folder_id);
-            auto peer_folder = folder->get_folder_infos().by_device(*peer_device);
+            auto peer_folder = folder->get_folder_info(*peer_device);
 
             SECTION("fs error -> controller down") {
                 peer_actor->push_response(data_1, 0);

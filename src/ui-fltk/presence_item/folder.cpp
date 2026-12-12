@@ -8,7 +8,7 @@
 #include "table_widget/input.h"
 #include "table_widget/label.h"
 #include "content/folder_widget.h"
-#include "presentation/folder_presence.h"
+#include "model/folder.h"
 #include <FL/Fl_Tabs.H>
 #include <FL/platform.H>
 
@@ -28,9 +28,9 @@ struct widget_t : content::folder_widget_t {
 
 } // namespace
 
-folder_t::folder_t(presentation::folder_presence_t &presence, app_supervisor_t &supervisor, Fl_Tree *tree)
-    : parent_t(presence, supervisor, tree) {
-    update_label();
+folder_t::folder_t(model::folder_t &entity_, model::device_t &device_, app_supervisor_t &supervisor_,
+                   Fl_Tree *tree_) noexcept
+    : parent_t(entity_, device_, supervisor_, tree_) {
     populate_dummy_child();
 }
 
@@ -54,15 +54,16 @@ bool folder_t::on_select() {
         using B = content::folder_widget_t::behavior_t;
         auto prev = content->get_widget();
 
-        auto fp = static_cast<presentation::folder_presence_t *>(presence);
-        auto &folder_info = fp->get_folder_info();
+        auto &fi = *static_cast<model::folder_info_t *>(presence);
+        auto folder = fi.get_folder();
+        auto is_local = fi.get_device() == folder->get_cluster()->get_device();
 
         int x = prev->x(), y = prev->y(), w = prev->w(), h = prev->h();
-        auto is_local = folder_info.get_device() == folder_info.get_folder()->get_cluster()->get_device();
         auto b = is_local ? B::local : B::remote;
         auto widget = new widget_t(*this, b, x, y, w, h);
-        widget->make_tabs(folder_info.get_folder(), &folder_info);
+        widget->make_tabs(folder, &fi);
         return widget;
+        std::abort();
     });
     return true;
 }

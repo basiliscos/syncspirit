@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2019-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2019-2026 Ivan Baidakou
 
 #include "folder_info.h"
 #include "folder.h"
-#include "cluster.h"
-#include "proto/proto-helpers.h"
-#include "presentation/entity.h"
-#include "presentation/presence.h"
-#include "../db/prefix.h"
+#include "proto/proto-helpers-db.h"
+#include "db/prefix.h"
 #include "misc/error_code.h"
+#include "model/misc/folder_info_iterator.h"
+#include "utils/format.hpp"
 #include <spdlog/spdlog.h>
 #include <algorithm>
 #include <uni_algo/case.h>
@@ -34,6 +33,29 @@ auto folder_info_t::decompose_key(utils::bytes_view_t key) -> decomposed_key_t {
     auto folder_id = key.subspan(1 + device_key.size(), uuid_length);
     auto folder_info_id = key.subspan(1 + device_key.size() + folder_id.size(), uuid_length);
     return decomposed_key_t(device_key, folder_id, folder_info_id);
+}
+
+bool folder_info_t::path_eq_t::operator()(const utils::path_base_t *lhs, std::string_view rhs) const {
+    if (lhs) {
+        return lhs->get_full_name() == rhs;
+    }
+    return false;
+}
+
+bool folder_info_t::path_eq_t::operator()(std::string_view lhs, const utils::path_base_t *rhs) const {
+    if (rhs) {
+        return lhs == rhs->get_full_name();
+    }
+    return false;
+}
+
+bool folder_info_t::path_eq_t::operator()(const utils::path_base_t *lhs, const utils::path_base_t *rhs) const {
+    if (lhs == rhs) {
+        return true;
+    } else if (lhs && rhs) {
+        return *lhs == *rhs;
+    }
+    return false;
 }
 
 outcome::result<folder_info_ptr_t> folder_info_t::create(utils::bytes_view_t key, const db::FolderInfo &data,
@@ -67,25 +89,27 @@ outcome::result<folder_info_ptr_t> folder_info_t::create(const bu::uuid &uuid, c
 
 folder_info_t::folder_info_t(utils::bytes_view_t key_, const device_ptr_t &device_,
                              const folder_ptr_t &folder_) noexcept
-    : device{device_.get()}, folder{folder_.get()}, metadata_comparator{0, true, true, true} {
+    : presence_t(folder_.get(), device_.get()), metadata_comparator{utils::default_comparator.clone()} {
     assert(key_.subspan(1, device_id_t::digest_length) == device->get_key().subspan(1));
-    assert(key_.subspan(device_id_t::digest_length + 1, uuid_length) == folder->get_key().subspan(1));
+    assert(key_.subspan(device_id_t::digest_length + 1, uuid_length) == get_folder()->get_key().subspan(1));
     std::copy(key_.begin(), key_.end(), key);
 }
 
 folder_info_t::folder_info_t(const bu::uuid &uuid, const device_ptr_t &device_, const folder_ptr_t &folder_) noexcept
-    : device{device_.get()}, folder{folder_.get()}, metadata_comparator{0, true, true, true} {
+    : presence_t(folder_.get(), device_.get()), metadata_comparator{utils::default_comparator.clone()} {
     auto device_key = device->get_key().subspan(1);
-    auto folder_key = folder->get_key().subspan(1);
+    auto folder_key = get_folder()->get_key().subspan(1);
     key[0] = prefix;
     std::copy(device_key.begin(), device_key.end(), key + 1);
     std::copy(folder_key.begin(), folder_key.end(), key + 1 + device_key.size());
     std::copy(uuid.begin(), uuid.end(), key + 1 + device_key.size() + folder_key.size());
 }
 
+folder_t *folder_info_t::get_folder() const noexcept { return static_cast<folder_t *>(entity); }
+
 void folder_info_t::assign_fields(const db::FolderInfo &fi) noexcept {
+    features |= features_t::folder;
     index = db::get_index_id(fi);
-    max_sequence = db::get_max_sequence(fi);
     introducer_device_key = db::get_introducer_device_key(fi);
 }
 
@@ -100,25 +124,28 @@ bool folder_info_t::operator==(const folder_info_t &other) const noexcept {
     return r.first == key + data_length;
 }
 
-void folder_info_t::add_relaxed(const file_info_ptr_t &file_info) noexcept {
-    file_infos.put(file_info);
-    auto seq = file_info->get_sequence();
-    max_sequence = std::max(max_sequence, seq);
-}
-
-bool folder_info_t::add_strict(const file_info_ptr_t &file_info) noexcept {
-    auto seq = file_info->get_sequence();
-    if (seq > max_sequence) {
-        max_sequence = seq;
-        file_infos.put(file_info);
-        return true;
+void folder_info_t::add_file(file_info_t &file_info) noexcept {
+    auto path = file_info.get_name().get();
+    auto ok = file_cache.insert({path, &file_info}).second;
+    assert(ok);
+    (void)ok;
+    auto parent_name = path->get_parent_name();
+    auto parent = parent_name.empty() ? this : [&]() -> presence_t * {
+        auto it = file_cache.find(parent_name);
+        return it == file_cache.end() ? nullptr : it->second;
+    }();
+    if (!parent) {
+        spdlog::critical("missing parent presence for '{}' in folder '{}' for device {}", *path, get_folder()->get_id(),
+                         device->device_id().get_short());
+        assert(parent);
     }
-    return false;
+    auto filename = path->get_filename();
+    parent->get_entity()->get_or_create_child(filename);
+    parent->add_child(&file_info, filename);
 }
 
 void folder_info_t::serialize(db::FolderInfo &storage) const noexcept {
     db::set_index_id(storage, index);
-    db::set_max_sequence(storage, max_sequence);
     db::set_introducer_device_key(storage, introducer_device_key);
 }
 
@@ -131,25 +158,22 @@ utils::bytes_t folder_info_t::serialize() const noexcept {
 void folder_info_t::set_index(std::uint64_t value) noexcept {
     if (value != this->index) {
         index = value;
-        max_sequence = 0;
-        file_infos.clear();
+        clear();
     }
 }
 
 bool folder_info_t::is_unique(file_info_t &file) const noexcept {
     using una::caseless::compare_utf8;
-    using F = presentation::presence_t::features_t;
+    using F = presence_t::features_t;
     if (!metadata_comparator.case_sensitive) {
-        auto augmentation = file.get_augmentation();
-        auto presence = static_cast<presentation::presence_t *>(augmentation.get());
-        if (!(presence->get_features() & F::deleted)) {
-            auto parent = presence->get_parent();
-            if (parent) {
-                auto entity = parent->get_entity();
+        auto f = file.get_features();
+        if (!(f & F::deleted)) {
+            if (file.parent && file.parent->entity) {
+                auto e = file.parent->entity;
                 auto name = file.get_name()->get_filename();
-                for (auto c : parent->get_children()) {
-                    if (c != presence && !(c->get_features() & F::deleted)) {
-                        auto other_name = c->get_entity()->get_path()->get_filename();
+                for (auto c : file.parent->get_children()) {
+                    if (c != this && !(c->features & F::deleted)) {
+                        auto other_name = c->entity->get_path()->get_filename();
                         if (compare_utf8(name, other_name) == 0) {
                             return false;
                         }
@@ -167,30 +191,32 @@ bool folder_info_t::is_introduced_by(const model::device_id_t &device) const noe
 
 utils::bytes_view_t folder_info_t::get_introducer_device_key() const noexcept { return introducer_device_key; }
 
-folder_info_ptr_t folder_infos_map_t::by_uuid(utils::bytes_view_t uuid) const noexcept { return get<0>(uuid); }
-
-folder_info_ptr_t folder_infos_map_t::by_device(const device_t &device) const noexcept {
-    return get<1>(device.device_id().get_sha256());
+file_info_t *folder_info_t::get_by_path(const utils::path_base_t &path) const noexcept {
+    auto it = file_cache.find(&path);
+    return it != file_cache.end() ? it->second : nullptr;
 }
 
-folder_info_ptr_t folder_infos_map_t::by_device_id(utils::bytes_view_t device_id) const noexcept {
-    return get<1>(device_id);
+file_info_t *folder_info_t::get_by_path(const std::string_view &path) const noexcept {
+    auto it = file_cache.find(path);
+    return it != file_cache.end() ? it->second : nullptr;
 }
 
-folder_info_ptr_t folder_infos_map_t::by_device_key(utils::bytes_view_t device_key) const noexcept {
-    return get<2>(device_key);
+void folder_info_t::clear() noexcept {
+    while (children.size()) {
+        children.back()->forget_presence();
+    }
 }
 
-template <> SYNCSPIRIT_API utils::bytes_view_t get_index<0>(const folder_info_ptr_t &item) noexcept {
-    return item->get_uuid();
+void folder_info_t::forget_file(const utils::path_base_t &path) noexcept {
+    auto it = file_cache.find(&path);
+    assert(it != file_cache.end());
+    it->second->commit_removal();
+    file_cache.erase(it);
 }
 
-template <> SYNCSPIRIT_API utils::bytes_view_t get_index<1>(const folder_info_ptr_t &item) noexcept {
-    return item->get_device()->device_id().get_sha256();
-}
-
-template <> SYNCSPIRIT_API utils::bytes_view_t get_index<2>(const folder_info_ptr_t &item) noexcept {
-    return item->get_device()->get_key();
+folder_info_iterator_ptr_t folder_info_t::iterate() noexcept {
+    normalize();
+    return new folder_info_iterator_t(this);
 }
 
 } // namespace syncspirit::model

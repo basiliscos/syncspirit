@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2024-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "test-utils.h"
-#include "access.h"
 #include "diff-builder.h"
 #include "model/misc/sequencer.h"
 #include "model/cluster.h"
@@ -40,13 +39,14 @@ TEST_CASE("remove peer", "[model]") {
         blocks_map.put(block);
 
         auto folder = cluster->get_folders().by_id("1234-5678");
-        auto folder_info = folder->get_folder_infos().by_device(*peer_device);
+        auto folder_info = folder->get_folder_info(*peer_device);
         REQUIRE(folder_info);
 
         proto::FileInfo pr_fi;
         proto::set_name(pr_fi, "a.txt");
         proto::set_block_size(pr_fi, 5ul);
         proto::set_size(pr_fi, 5ul);
+        proto::set_sequence(pr_fi, 15ul);
         auto &v = proto::get_version(pr_fi);
         proto::add_counters(v, proto::Counter(peer_device->device_id().get_uint(), 0));
 
@@ -57,18 +57,18 @@ TEST_CASE("remove peer", "[model]") {
 
         auto fi = file_info_t::create(sequencer->next_uuid(), pr_fi, folder_info).value();
         fi->assign_block(block.get(), 0);
-        folder_info->get_file_infos().put(fi);
+        folder_info->add_file(*fi);
+        fi->commit({});
 
-        REQUIRE(cluster->get_blocks().size() == 1);
+        REQUIRE(blocks_map.size() == 1);
         REQUIRE(cluster->get_devices().size() == 2);
 
         REQUIRE(builder.remove_peer(*peer_device).apply());
-        CHECK(cluster->get_blocks().size() == 0);
+        CHECK(blocks_map.size() == 0);
         CHECK(cluster->get_devices().size() == 1);
         CHECK(!folder->is_shared_with(*peer_device));
         CHECK(devices.size() == 1);
     }
-
     SECTION("3 files, 2 shared files, 2 shared folders, 3 block, 2 shared blocks") {
         REQUIRE(builder.upsert_folder("1234", "some-2/path-2", "my-label-2").apply());
         REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234").apply());
@@ -99,11 +99,11 @@ TEST_CASE("remove peer", "[model]") {
         }();
 
         auto f1 = cluster->get_folders().by_id("1234-5678");
-        auto fi_1 = f1->get_folder_infos().by_device(*peer_device);
+        auto fi_1 = f1->get_folder_info(*peer_device);
         REQUIRE(fi_1);
 
         auto f2 = cluster->get_folders().by_id("1234");
-        auto fi_2 = f2->get_folder_infos().by_device(*peer_device);
+        auto fi_2 = f2->get_folder_info(*peer_device);
         REQUIRE(fi_2);
 
         auto file_1 = [&]() {
@@ -111,6 +111,7 @@ TEST_CASE("remove peer", "[model]") {
             proto::set_name(pr_fi, "a.txt");
             proto::set_block_size(pr_fi, 5ul);
             proto::set_size(pr_fi, 5ul);
+            proto::set_sequence(pr_fi, 15ul);
             auto &v = proto::get_version(pr_fi);
             proto::add_counters(v, proto::Counter(peer_device->device_id().get_uint(), 0));
 
@@ -121,7 +122,8 @@ TEST_CASE("remove peer", "[model]") {
 
             auto fi = file_info_t::create(sequencer->next_uuid(), pr_fi, fi_1).value();
             fi->assign_block(b1.get(), 0);
-            fi_1->get_file_infos().put(fi);
+            fi_1->add_file(*fi);
+            fi->commit({});
             return fi;
         }();
 
@@ -130,6 +132,7 @@ TEST_CASE("remove peer", "[model]") {
             proto::set_name(pr_fi, "b.txt");
             proto::set_block_size(pr_fi, 5ul);
             proto::set_size(pr_fi, 10ul);
+            proto::set_sequence(pr_fi, 15ul);
             auto &v = proto::get_version(pr_fi);
             proto::add_counters(v, proto::Counter(peer_device->device_id().get_uint(), 0));
 
@@ -148,7 +151,8 @@ TEST_CASE("remove peer", "[model]") {
             auto fi = file_info_t::create(sequencer->next_uuid(), pr_fi, fi_2).value();
             fi->assign_block(b2.get(), 0);
             fi->assign_block(b1.get(), 1);
-            fi_2->get_file_infos().put(fi);
+            fi_2->add_file(*fi);
+            fi->commit({});
             return fi;
         }();
 
@@ -162,13 +166,11 @@ TEST_CASE("remove peer", "[model]") {
         CHECK(!f2->is_shared_with(*peer_device));
         CHECK(devices.size() == 1);
     }
-
     SECTION("unknown folders are removed") {
         db::PendingFolder db_pf;
         auto &db_f = db::get_folder(db_pf);
         db::set_id(db_f, "1234");
         auto &db_fi = db::get_folder_info(db_pf);
-        db::set_max_sequence(db_fi, 5);
         db::set_index_id(db_fi, 10);
 
         auto uf = pending_folder_t::create(sequencer->next_uuid(), db_pf, peer_device->device_id()).value();

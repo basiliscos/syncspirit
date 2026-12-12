@@ -6,6 +6,7 @@
 #include "../cluster_visitor.h"
 #include "model/diff/apply_controller.h"
 #include "proto/proto-helpers-bep.h"
+#include "utils/path_view.hpp"
 #include <memory_resource>
 
 using namespace syncspirit::model::diff::advance;
@@ -14,26 +15,21 @@ local_update_t::local_update_t(const cluster_t &cluster, sequencer_t &sequencer,
                                std::string_view folder_id_, bool disable_blocks_removal_) noexcept
     : advance_t(folder_id_, cluster.get_device()->device_id().get_sha256(), advance_action_t::local_update,
                 disable_blocks_removal_) {
-
-    auto buffer = std::array<std::byte, 256>();
+    auto buffer = std::array<std::byte, 1024 * 32>();
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = std::pmr::polymorphic_allocator<std::string>(&pool);
 
     auto &device = *cluster.get_devices().by_sha256(peer_id);
     auto folder = cluster.get_folders().by_id(folder_id);
     auto &self = *cluster.get_device();
-    auto self_id = self.device_id().get_sha256();
 
-    auto &folder_infos = folder->get_folder_infos();
-    auto local_folder = folder_infos.by_device_id(self_id);
-    auto &local_files = local_folder->get_file_infos();
     auto proto_name = proto::get_name(proto_file_);
     assert(proto_name.size());
-
     auto name = std::pmr::string(proto_name, allocator);
-    auto local_file = local_files.by_name(name);
+    auto local_folder = folder->get_folder_info(self);
+    auto local_file = local_folder->get_by_path(name);
 
-    if (auto original_file = get_original(folder_infos, *local_folder, proto_file_); original_file) {
+    if (auto original_file = get_original(*folder, *local_folder, proto_file_); original_file) {
         initialize(cluster, sequencer, original_file->as_proto(true), name);
     } else {
         proto::set_modified_by(proto_file_, self.device_id().get_uint());
@@ -53,10 +49,14 @@ local_update_t::local_update_t(const cluster_t &cluster, sequencer_t &sequencer,
     }
 }
 
-auto local_update_t::get_original(const model::folder_infos_map_t &fis, const model::folder_info_t &local_folder,
+auto local_update_t::get_original(const model::folder_t &folder, const model::folder_info_t &local_folder,
                                   const proto::FileInfo &local_file) const noexcept -> model::file_info_ptr_t {
+    auto buffer = std::array<std::byte, 1024 * 32>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<std::string>(&pool);
     auto r = model::file_info_ptr_t();
     auto name = proto::get_name(local_file);
+    auto path = utils::make_generic_view(name, allocator);
     auto local_deleted = proto::get_deleted(local_file);
     auto local_invalid = proto::get_invalid(local_file);
     auto local_perms = utils::permissions_t{proto::get_permissions(local_file), proto::get_no_permissions(local_file)};
@@ -64,12 +64,11 @@ auto local_update_t::get_original(const model::folder_infos_map_t &fis, const mo
     auto local_type = model::file_info_t::as_flags(proto::get_type(local_file));
     auto &comparator = local_folder.get_metadata_comparator();
 
-    for (auto &it_fi : fis) {
-        auto fi = it_fi.item.get();
+    for (auto &p : folder.get_presences()) {
+        auto fi = static_cast<model::folder_info_t *>(p.get());
         auto peer_file = model::file_info_ptr_t();
         if (fi->get_device() != local_folder.get_device()) {
-            auto &peer_files = fi->get_file_infos();
-            auto candidate = peer_files.by_name(name);
+            auto candidate = fi->get_by_path(path);
             if (candidate) {
                 if (candidate->get_size() == local_size) {
                     bool matches = local_type == candidate->get_type() && local_deleted == candidate->is_deleted() &&

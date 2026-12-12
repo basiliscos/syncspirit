@@ -13,6 +13,8 @@
 #include "syncspirit-config.h"
 #include <random>
 #include <cstdint>
+#include <list>
+#include <memory_resource>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <boost/nowide/convert.hpp>
 #include <catch2/catch_session.hpp>
@@ -26,6 +28,10 @@
 int main(int argc, char *argv[]) { return Catch::Session().run(argc, argv); }
 
 namespace syncspirit::test {
+
+std::string_view device_id_local = "KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD";
+std::string_view device_id_peer_1 = "VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ";
+std::string_view device_id_peer_2 = "LYXKCHX-VI3NYZR-ALCJBHF-WMZYSPK-QG6QJA3-MPFYMSO-U56GTUK-NA2MIAW";
 
 path_guard_t::path_guard_t() {}
 path_guard_t::path_guard_t(utils::path_t path) : utils::path_t(std::move(path)) {
@@ -190,6 +196,39 @@ utils::bytes_t as_owned_bytes(std::string_view str) {
     return {ptr, ptr + str.size()};
 }
 
+proto::BlockInfo append_block(proto::FileInfo &f, std::string_view data) {
+    auto sz = proto::get_size(f);
+    auto bytes = as_bytes(data);
+    sz += bytes.size();
+    proto::set_size(f, sz);
+    auto block_sz = proto::get_block_size(f);
+    if (!block_sz) {
+        proto::set_block_size(f, sz);
+    }
+    auto block_index = proto::get_blocks_size(f);
+    auto &b = proto::add_blocks(f);
+    proto::set_hash(b, as_bytes("12345"));
+    proto::set_size(b, bytes.size());
+    proto::set_hash(b, utils::sha256_digest(bytes).value());
+    proto::set_offset(b, block_index * block_sz);
+    return b;
+}
+
+SYNCSPIRIT_TEST_API void append_block(proto::FileInfo &f, const proto::BlockInfo &b) {
+    auto sz = proto::get_size(f);
+    auto b_sz = proto::get_size(b);
+    sz += b_sz;
+    proto::set_size(f, sz);
+    auto block_sz = proto::get_block_size(f);
+    if (!block_sz) {
+        proto::set_block_size(f, b_sz);
+    }
+    auto block_index = proto::get_blocks_size(f);
+    auto copy = b;
+    proto::set_offset(copy, block_index * block_sz);
+    proto::add_blocks(f, copy);
+}
+
 bool has_ipv6() noexcept {
     namespace ip = boost::asio::ip;
     namespace sys = boost::system;
@@ -217,6 +256,40 @@ bool wine_environment() {
     }
 #endif
     return false;
+}
+
+std::size_t count_children(model::presence_t &initial) noexcept {
+    auto buffer = std::array<std::byte, 1024 * 32>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    using queue_t = std::pmr::list<model::presence_t *>;
+    auto queue = queue_t{&initial};
+    auto r = std::size_t{0};
+    while (!queue.empty()) {
+        ++r;
+        auto p = queue.front();
+        queue.pop_front();
+        for (auto c : p->get_children()) {
+            queue.push_back(c);
+        }
+    }
+    --r;
+    return r;
+}
+
+void apply_children(model::presence_t &initial, file_function_t fn) noexcept {
+    auto buffer = std::array<std::byte, 1024 * 32>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    using queue_t = std::pmr::list<model::presence_t *>;
+    auto queue = queue_t{&initial};
+    while (!queue.empty()) {
+        auto p = queue.front();
+        queue.pop_front();
+        if (p != &initial) {
+            fn(*static_cast<model::file_info_t *>(p));
+        }
+    }
 }
 
 bool exists(const utils::poly_path_view_t &path) {

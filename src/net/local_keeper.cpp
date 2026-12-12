@@ -16,8 +16,6 @@
 #include "model/diff/modify/upsert_folder.h"
 #include "model/messages.h"
 #include "names.h"
-#include "presentation/folder_entity.h"
-#include "presentation/folder_presence.h"
 #include "proto/proto-helpers-bep.h"
 #include "proto/proto-helpers-db.h"
 #include "utils/string_comparator.hpp"
@@ -228,11 +226,11 @@ auto local_keeper_t::operator()(const model::diff::local::scan_start_t &diff, vo
         do_scan = false;
     }
     if (do_scan) {
-        LOG_DEBUG(log, "initiating scan of {} from '{}'", diff.folder_id, diff.sub_dir);
-        auto local_folder = folder->get_folder_infos().by_device(*cluster->get_device());
-        auto folder_ctx = local_keeper::make_context(local_folder, diff.sub_dir, true);
+        LOG_DEBUG(log, "initiating scan of {} from '{}'", diff.folder_id, diff.path);
+        auto local_folder = folder->get_folder_info(*cluster->get_device());
+        auto folder_ctx = local_keeper::make_context(local_folder, diff.path, true);
         if (!folder_ctx) {
-            LOG_ERROR(log, "cannot initialize scan of '{}'({})", diff.folder_id, diff.sub_dir);
+            LOG_ERROR(log, "cannot initialize scan of '{}'({})", diff.folder_id, diff.path);
             auto now = r::pt::microsec_clock::local_time();
             auto finish = model::diff::cluster_diff_ptr_t();
             finish = new model::diff::local::scan_finish_t(diff.folder_id, now);
@@ -396,7 +394,7 @@ void local_keeper_t::on_change(fs::message::folder_changes_t &message) noexcept 
         if (!folder) {
             LOG_DEBUG(log, "there is no folder '{}' in the model", folder_id);
         } else {
-            auto local_folder = folder->get_folder_infos().by_device(*cluster->get_device());
+            auto local_folder = folder->get_folder_info(*cluster->get_device());
             on_changes(*local_folder, folder_change.file_changes, stack_ctx);
         }
     }
@@ -406,16 +404,15 @@ void local_keeper_t::handle_rename(fs::payload::file_info_t &change, const model
                                    lc_context_t &stack_ctx) noexcept {
     using namespace model::diff;
     using queue_t = std::pmr::list<model::file_info_t *>;
-    using F = presentation::presence_t::features_t;
+    using F = model::presence_t::features_t;
 
     auto folder = local_folder.get_folder();
     auto folder_id = folder->get_id();
     auto new_name = proto::get_name(change);
     auto &prev_name = change.prev_path;
     LOG_DEBUG(log, "(input) handle rename '{}' -> '{}' in folder '{}'", prev_name, new_name, folder_id);
-    auto &local_files = local_folder.get_file_infos();
 
-    auto f_root = local_files.by_name(prev_name);
+    auto f_root = local_folder.get_by_path(prev_name);
     if (!f_root) {
         auto it = stack_ctx.name_2_file.find(prev_name);
         if (it != stack_ctx.name_2_file.end()) {
@@ -428,7 +425,7 @@ void local_keeper_t::handle_rename(fs::payload::file_info_t &change, const model
 
     auto assembler = model::diff::diff_assember_t(constants::diffs_batch);
     auto queue = queue_t(stack_ctx.allocator);
-    queue.emplace_back(f_root.get());
+    queue.emplace_back(f_root);
     while (!queue.empty()) {
         auto f = queue.front();
         queue.pop_front();
@@ -470,12 +467,10 @@ void local_keeper_t::handle_rename(fs::payload::file_info_t &change, const model
             auto full_path = fmt::format("{}/{}", folder_path, new_sub_name);
             just_created_dirs.insert(std::move(full_path));
 
-            auto presence = static_cast<presentation::presence_t *>(f->get_augmentation().get());
-            for (auto c : presence->get_children()) {
+            for (auto c : f->get_children()) {
                 auto features = c->get_features();
-                if (!(features & F::deleted) && !(features & F::missing) && (features & F::local)) {
-                    auto cp = static_cast<presentation::cluster_file_presence_t *>(c);
-                    auto file_info = const_cast<model::file_info_t *>(&cp->get_file_info());
+                if (!(features & F::deleted) && (features & F::local)) {
+                    auto file_info = static_cast<model::file_info_t *>(c);
                     queue.emplace_back(file_info);
                 }
             }
@@ -491,7 +486,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
                                 lc_context_t &stack_ctx) noexcept {
     using namespace model::diff;
     using strings_t = std::pmr::unordered_set<std::pmr::string, utils::string_hash_t, utils::string_eq_t>;
-    using relation_t = std::tuple<presentation::presence_t *, presentation::presence_t *, bool>;
+    using relation_t = std::tuple<model::file_info_t *, model::presence_t *, bool>;
     using I = syncspirit_watcher_impl_t;
     using CI = local_keeper::child_info_t;
     auto scheduled_dirs = strings_t(stack_ctx.allocator);
@@ -499,15 +494,11 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
     auto folder = local_folder.get_folder();
     auto &folder_path = folder->get_path();
     auto folder_id = folder->get_id();
-    auto &local_files = local_folder.get_file_infos();
     auto unexamined = local_keeper::unexamined_items_t();
-    auto augmentation = local_folder.get_augmentation().get();
-    auto folder_presence = static_cast<presentation::folder_presence_t *>(augmentation);
 
-    auto immediate_update = [&](fs::payload::file_info_t &change, presentation::presence_t *self,
-                                presentation::presence_t *parent) {
+    auto immediate_update = [&](fs::payload::file_info_t &change, model::file_info_t *self, model::presence_t *parent) {
         auto name = proto::get_name(change);
-        auto file = local_files.by_name(name);
+        auto file = local_folder.get_by_path(name);
         bool update = true;
         if (file) {
             if (proto::get_deleted(change)) {
@@ -544,34 +535,30 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
             LOG_DEBUG(log, "ignoring update on '{}'", name);
         }
     };
-    auto delayed_update = [&](fs::payload::file_info_t change, presentation::presence_t *self,
-                              presentation::presence_t *parent, bool recurse_children) {
-        using R = presentation::presence_link_t;
+    auto delayed_update = [&](fs::payload::file_info_t change, model::file_info_t *self, model::presence_t *parent,
+                              bool recurse_children) {
         auto name = proto::get_name(change);
         auto path = folder->get_path().get_view(stack_ctx.allocator);
         if (name.size()) {
             path = path / utils::make_native_view(name, stack_ctx.allocator);
         }
         if (!parent) {
-            parent = folder_presence;
+            parent = &local_folder;
         }
 
         auto child_info = CI(std::move(change), path.detach(), self, parent, 0);
         auto item = unexamined_t(std::move(child_info), true, recurse_children, change.requires_refinement);
         unexamined.push_back(std::move(item));
     };
-    auto handle_delete = [&](fs::payload::file_info_t change, presentation::presence_t *self,
-                             presentation::presence_t *parent) {
+    auto handle_delete = [&](fs::payload::file_info_t change, model::file_info_t *self, model::presence_t *parent) {
         auto name = proto::get_name(change);
-        auto file = local_folder.get_file_infos().by_name(name);
+        auto file = local_folder.get_by_path(name);
         if (!file || file->is_deleted()) {
             LOG_DEBUG(log, "ignoring removal '{}' in folder '{}' as it is already missing", name, folder_id);
             return;
         }
         if (file->is_dir() && change.requires_refinement) {
-            auto aug = file->get_augmentation().get();
-            auto presence = static_cast<presentation::presence_t *>(aug);
-            auto parent = presence->get_parent();
+            auto parent = file->get_parent();
             if (!parent) {
                 LOG_ERROR(log, "missing parent for '{}' in local folder '{}'", name, folder_id);
                 return;
@@ -579,9 +566,9 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
 
             auto folder_path = folder->get_path().get_view(stack_ctx.allocator);
             auto path = folder_path / *parent->get_entity()->get_path();
-            auto child_name = utils::path_t::make_native(presence->get_entity()->get_path()->get_filename());
+            auto child_path = file->get_name();
             auto item =
-                unscanned_dir_t(path.detach(), parent, std::move(child_name), 0, true, change.requires_refinement);
+                unscanned_dir_t(path.detach(), parent, child_path->clone(), 0, true, change.requires_refinement);
             unexamined.push_back(std::move(item));
         } else {
             immediate_update(change, self, parent);
@@ -609,22 +596,18 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
     auto get_relation = [&](fs::payload::file_info_t &change) -> relation_t {
         auto name = proto::get_name(change);
         if (!name.empty()) {
-            auto self_file = local_files.by_name(name);
-            auto self = (presentation::presence_t *)(nullptr);
-            auto parent = (presentation::presence_t *)(nullptr);
-            if (self_file) {
-                auto aug = self_file->get_augmentation().get();
-                self = static_cast<presentation::presence_t *>(aug);
+            auto self = local_folder.get_by_path(name);
+            auto parent = (model::presence_t *)(nullptr);
+            if (self) {
                 parent = self->get_parent();
             } else {
                 auto slash = name.find_last_of('/');
                 if (slash != std::string_view::npos) {
                     auto sub_dir = name.substr(0, slash);
-                    auto parent_file = local_files.by_name(sub_dir);
-                    if (parent_file) {
-                        if (parent_file->is_local()) {
-                            auto aug = parent_file->get_augmentation().get();
-                            parent = static_cast<presentation::presence_t *>(aug);
+                    auto candidate = local_folder.get_by_path(sub_dir);
+                    if (candidate) {
+                        if (candidate->is_local()) {
+                            parent = candidate;
                         }
                     } else {
                         auto view = folder_path.get_view(stack_ctx.allocator);
@@ -635,7 +618,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
                         }
                     }
                 } else {
-                    parent = folder_presence;
+                    parent = &local_folder;
                 }
             }
             return {self, parent, parent != nullptr};

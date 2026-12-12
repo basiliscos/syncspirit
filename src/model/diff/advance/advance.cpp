@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2019-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2019-2026 Ivan Baidakou
 
 #include "advance.h"
 #include "remote_copy.h"
@@ -11,6 +11,9 @@
 #include "model/diff/modify/remove_blocks.h"
 #include "model/misc/orphaned_blocks.h"
 #include "utils/format.hpp"
+#include "utils/path_view.hpp"
+
+#include <memory_resource>
 
 using namespace syncspirit::model;
 using namespace syncspirit::model::diff::advance;
@@ -58,12 +61,9 @@ void advance_t::initialize(const cluster_t &cluster, sequencer_t &sequencer, pro
     auto folder = cluster.get_folders().by_id(folder_id);
     auto folder_id = folder->get_id();
     auto &self = *cluster.get_device();
-    auto self_id = self.device_id().get_sha256();
 
-    auto &local_folder_infos = folder->get_folder_infos();
-    auto local_folder_info = local_folder_infos.by_device_id(self_id);
-    auto &local_files = local_folder_info->get_file_infos();
-    auto local_file = local_files.by_name(local_file_name_);
+    auto local_folder_info = folder->get_folder_info(self);
+    auto local_file = local_folder_info->get_by_path(local_file_name_);
 
     auto orphans = orphaned_blocks_t::set_t();
     proto_local = proto_source;
@@ -72,18 +72,20 @@ void advance_t::initialize(const cluster_t &cluster, sequencer_t &sequencer, pro
 
     if (!local_file) {
         uuid = sequencer.next_uuid();
-    } else if (!disable_blocks_removal) {
+    } else {
         assign(uuid, local_file->get_uuid());
-        auto orphaned = orphaned_blocks_t();
-        orphaned.record(*local_file);
-        orphans = orphaned.deduce();
+        if (!disable_blocks_removal) {
+            auto orphaned = orphaned_blocks_t();
+            orphaned.record(*local_file);
+            orphans = orphaned.deduce();
+        }
     }
 
     auto new_blocks = modify::add_blocks_t::blocks_t{};
     auto &blocks_map = cluster.get_blocks();
     if (proto::get_size(proto_local)) {
         auto blocks_size = proto::get_blocks_size(proto_local);
-        for (int i = 0; i < blocks_size; ++i) {
+        for (std::size_t i = 0; i < blocks_size; ++i) {
             auto &proto_block = proto::get_blocks(proto_local, i);
             auto h = proto::get_hash(proto_block);
             auto strict_hash = block_info_t::make_strict_hash(h);
@@ -118,7 +120,7 @@ void advance_t::initialize(const cluster_t &cluster, sequencer_t &sequencer, pro
     LOG_DEBUG(log, "advance_t ({}), folder = {}, {}{} name = {}{}", stringify(action), folder_id, type_str, flags, name,
               file_str);
 
-    auto current = (cluster_diff_t *){};
+    auto current = (cluster_diff_t *)(nullptr);
     if (!new_blocks.empty()) {
         assert(action == advance_action_t::local_update);
         current = assign_child(new modify::add_blocks_t(std::move(new_blocks)));
@@ -143,21 +145,22 @@ auto advance_t::apply_impl(apply_controller_t &controller, void *custom) const n
     if (!r) {
         return r;
     }
+
     auto &cluster = controller.get_cluster();
     auto my_device = cluster.get_device();
     auto folder = cluster.get_folders().by_id(folder_id);
-    auto local_folder = folder->get_folder_infos().by_device(*my_device);
-    auto peer_folder = folder->get_folder_infos().by_device_id(peer_id);
+    auto local_folder = folder->get_folder_info(*my_device);
     auto name = proto::get_name(proto_local);
 
-    auto prev_file = local_folder->get_file_infos().by_name(name);
+    auto prev_file = local_folder->get_by_path(name);
     auto local_file_opt = file_info_t::create(uuid, proto_local, local_folder);
     if (!local_file_opt) {
         return local_file_opt.assume_error();
     }
     auto local_file = std::move(local_file_opt.assume_value());
+    auto was_dir = false;
     if (prev_file) {
-        local_folder->get_file_infos().remove(prev_file);
+        was_dir = prev_file->is_dir();
         prev_file->update(*local_file);
         local_file = std::move(prev_file);
     }
@@ -177,15 +180,23 @@ auto advance_t::apply_impl(apply_controller_t &controller, void *custom) const n
         }
     }
 
+    auto local_file_ptr = local_file.get();
     auto sequence = local_folder->get_max_sequence() + 1;
-    local_file->mark_local(true);
-    local_file->set_sequence(sequence);
-    local_folder->add_strict(local_file);
+    local_file_ptr->mark_local(true);
+    local_file_ptr->set_sequence(sequence);
+    if (!prev_file) {
+        local_folder->add_file(*local_file_ptr);
+    } else {
+        auto parent = local_file->get_parent();
+        auto is_dir = local_file->is_dir();
+        if (is_dir xor was_dir) {
+            parent->reset_normalization();
+        }
+    }
+    local_file_ptr->commit(custom);
 
-    LOG_TRACE(log, "advance_t ({}), file: '{}', size: {}, blocks: {}, seq.: {}", stringify(action), *local_file, size,
-              proto::get_blocks_size(proto_local), sequence);
-
-    local_file->notify_update();
+    LOG_TRACE(log, "advance_t ({}), file: '{}', size: {}, blocks: {}, seq.: {}", stringify(action), *local_file_ptr,
+              size, proto::get_blocks_size(proto_local), sequence);
 
     return applicator_t::apply_sibling(controller, custom);
 }

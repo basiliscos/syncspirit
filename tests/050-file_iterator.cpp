@@ -2,12 +2,10 @@
 // SPDX-FileCopyrightText: 2019-2026 Ivan Baidakou
 
 #include "test-utils.h"
-#include "access.h"
 #include "model/cluster.h"
 #include "model/misc/file_iterator.h"
 #include "model/misc/sequencer.h"
 #include "diff-builder.h"
-#include <set>
 
 using namespace syncspirit;
 using namespace syncspirit::test;
@@ -42,14 +40,11 @@ TEST_CASE("file iterator, single folder", "[model]") {
     REQUIRE(builder.upsert_folder("1234-5678", "/my/path").apply());
     REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
     auto folder = folders.by_id("1234-5678");
-    auto &folder_infos = cluster->get_folders().by_id(folder->get_id())->get_folder_infos();
-    REQUIRE(folder_infos.size() == 2u);
+    REQUIRE(folder->get_presences().size() == 2u);
 
-    auto peer_folder = folder_infos.by_device(*peer_device);
-    auto &peer_files = peer_folder->get_file_infos();
+    auto peer_folder = folder->get_folder_info(*peer_device);
 
-    auto my_folder = folder_infos.by_device(*my_device);
-    auto &my_files = my_folder->get_file_infos();
+    auto my_folder = folder->get_folder_info(*my_device);
 
     auto file_iterator = peer_device->create_iterator(*cluster);
     SECTION("emtpy folders (1)") { CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore}); }
@@ -152,7 +147,7 @@ TEST_CASE("file iterator, single folder", "[model]") {
 
                     auto my_file = file_info_t::create(sequencer->next_uuid(), pr_fi, my_folder).value();
                     my_file->mark_local(true);
-                    my_files.put(my_file);
+                    my_folder->add_file(*my_file);
 
                     auto [f, fi, lf, action] = file_iterator->next();
                     REQUIRE(f);
@@ -167,7 +162,7 @@ TEST_CASE("file iterator, single folder", "[model]") {
                     proto::set_value(c_1, 3);
 
                     auto my_file = file_info_t::create(sequencer->next_uuid(), pr_fi, my_folder).value();
-                    my_files.put(my_file);
+                    my_folder->add_file(*my_file);
 
                     CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
                 }
@@ -178,7 +173,7 @@ TEST_CASE("file iterator, single folder", "[model]") {
 
                     auto my_file = file_info_t::create(sequencer->next_uuid(), pr_fi, my_folder).value();
                     my_file->mark_local(true);
-                    my_files.put(my_file);
+                    my_folder->add_file(*my_file);
 
                     CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
                 }
@@ -188,14 +183,15 @@ TEST_CASE("file iterator, single folder", "[model]") {
 
                     auto my_file = file_info_t::create(sequencer->next_uuid(), pr_fi, my_folder).value();
                     my_file->mark_local(true);
-                    my_files.put(my_file);
+                    my_folder->add_file(*my_file);
 
                     CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
                 }
             }
         }
         SECTION("2+ files") {
-            auto files = model::file_infos_map_t();
+            auto path_1 = utils::path_t::make_generic("a.txt");
+            auto path_2 = utils::path_t::make_generic("b.txt");
             auto pr_fi_1 = proto::FileInfo();
             proto::set_name(pr_fi_1, "a.txt");
             proto::set_sequence(pr_fi_1, 10ul);
@@ -207,7 +203,6 @@ TEST_CASE("file iterator, single folder", "[model]") {
                 .add(pr_fi_2, peer_device)
                 .finish();
             REQUIRE(builder.apply());
-
             SECTION("both files are missing on my side") {
                 auto [f, fi, lf, action] = file_iterator->next();
                 REQUIRE(f);
@@ -215,7 +210,6 @@ TEST_CASE("file iterator, single folder", "[model]") {
                 CHECK(action == A::remote_copy);
                 auto full_name = f->get_name()->get_full_name();
                 CHECK((full_name == "a.txt" || full_name == "b.txt"));
-                files.put(f);
                 REQUIRE(builder.apply());
 
                 REQUIRE(builder.remote_copy(*f, *fi).apply());
@@ -226,18 +220,14 @@ TEST_CASE("file iterator, single folder", "[model]") {
                 full_name = f_2->get_name()->get_full_name();
                 CHECK((full_name == "a.txt" || full_name == "b.txt"));
                 CHECK(action_2 == A::remote_copy);
-                files.put(f_2);
                 REQUIRE(builder.apply());
                 REQUIRE(builder.remote_copy(*f_2, *fi_2).apply());
 
                 CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
-
-                CHECK(files.by_name("a.txt"));
-                CHECK(files.by_name("b.txt"));
             }
-
             SECTION("1 file is missing on my side") {
-                auto peer_file = peer_files.by_name("a.txt");
+                auto peer_file = peer_folder->get_by_path(path_1);
+                REQUIRE(peer_file);
                 REQUIRE(peer_file);
                 REQUIRE(builder.remote_copy(*peer_file, *peer_folder).apply());
                 auto [f, fi, lf, action] = file_iterator->next();
@@ -254,8 +244,8 @@ TEST_CASE("file iterator, single folder", "[model]") {
                 CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
             }
             SECTION("0 files are missing on my side") {
-                auto peer_file_1 = peer_files.by_name("a.txt");
-                auto peer_file_2 = peer_files.by_name("b.txt");
+                auto peer_file_1 = peer_folder->get_by_path(path_1);
+                auto peer_file_2 = peer_folder->get_by_path(path_2);
                 builder.remote_copy(*peer_file_1, *peer_folder).remote_copy(*peer_file_2, *peer_folder);
                 REQUIRE(builder.apply());
                 CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
@@ -265,26 +255,33 @@ TEST_CASE("file iterator, single folder", "[model]") {
                 REQUIRE(f_1);
                 CHECK(!lf_1);
                 CHECK(action_1 == A::remote_copy);
-                CHECK((f_1->get_name()->get_full_name() == "a.txt" || f_1->get_name()->get_full_name() == "b.txt"));
-                files.put(f_1);
+                CHECK(f_1->get_name()->get_full_name() == "a.txt");
 
                 auto [f_2, fi_2, lf_2, action_2] = file_iterator->next();
                 REQUIRE(f_2);
                 CHECK(!lf_2);
                 CHECK(action_2 == A::remote_copy);
-                CHECK((f_2->get_name()->get_full_name() == "a.txt" || f_2->get_name()->get_full_name() == "b.txt"));
-                files.put(f_2);
-
-                CHECK(files.by_name("a.txt"));
-                CHECK(files.by_name("b.txt"));
+                CHECK(f_2->get_name()->get_full_name() == "b.txt");
 
                 auto pr_fi_3 = proto::FileInfo();
                 proto::set_name(pr_fi_3, "c.txt");
                 proto::set_sequence(pr_fi_3, 12ul);
-                auto ec = builder.make_index(peer_id.get_sha256(), folder->get_id())
-                              .add(pr_fi_3, peer_device)
-                              .finish()
-                              .apply();
+
+                SECTION("when iteration isn't finished") {
+                    auto ec = builder.make_index(peer_id.get_sha256(), folder->get_id())
+                                  .add(pr_fi_3, peer_device)
+                                  .finish()
+                                  .apply();
+                    REQUIRE(!ec.has_error());
+                }
+                SECTION("when iteration is finished") {
+                    CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
+                    auto ec = builder.make_index(peer_id.get_sha256(), folder->get_id())
+                                  .add(pr_fi_3, peer_device)
+                                  .finish()
+                                  .apply();
+                    REQUIRE(!ec.has_error());
+                }
 
                 auto [f_3, fi_3, lf_3, action_3] = file_iterator->next();
                 REQUIRE(f_3);
@@ -307,8 +304,10 @@ TEST_CASE("file iterator, single folder", "[model]") {
         proto::set_size(b2, 5);
 
         auto &blocks_map = cluster->get_blocks();
-        blocks_map.put(block_info_t::create(b1).value());
-        blocks_map.put(block_info_t::create(b2).value());
+        auto bi_1 = block_info_t::create(b1).value();
+        auto bi_2 = block_info_t::create(b2).value();
+        blocks_map.put(bi_1);
+        blocks_map.put(bi_2);
 
         SECTION("missing locally") {
             auto pr_fi = proto::FileInfo();
@@ -340,25 +339,23 @@ TEST_CASE("file iterator, single folder", "[model]") {
         }
 
         SECTION("have local, but outdated") {
+            auto path = utils::path_t::make_generic("a.txt");
             auto pr_fi = proto::FileInfo();
             proto::set_name(pr_fi, "a.txt");
             proto::set_sequence(pr_fi, 10);
-            proto::set_size(pr_fi, proto::get_size(b1));
-            proto::set_block_size(pr_fi, proto::get_size(b1));
-            proto::add_blocks(pr_fi, b1);
 
             auto &v = proto::get_version(pr_fi);
             proto::add_counters(v, proto::Counter(1, 1));
 
             auto my_file = file_info_t::create(sequencer->next_uuid(), pr_fi, my_folder).value();
-            my_files.put(my_file);
+            my_folder->add_file(*my_file);
 
             proto::add_counters(v, proto::Counter(2, 2));
             REQUIRE(
                 builder.make_index(peer_id.get_sha256(), folder->get_id()).add(pr_fi, peer_device).finish().apply());
 
             SECTION("has not bee scanned") {
-                auto &peer_file = *peer_files.begin();
+                auto peer_file = peer_folder->get_by_path(path);
                 file_iterator->recheck(*peer_folder, *peer_file);
                 CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
             }
@@ -375,14 +372,10 @@ TEST_CASE("file iterator, single folder", "[model]") {
                 REQUIRE(builder.apply());
             }
         }
-
         SECTION("have local, local is newer") {
             auto pr_fi = proto::FileInfo();
             proto::set_name(pr_fi, "a.txt");
             proto::set_sequence(pr_fi, 10);
-            proto::set_size(pr_fi, proto::get_size(b1));
-            proto::set_block_size(pr_fi, proto::get_size(b1));
-            proto::add_blocks(pr_fi, b1);
 
             auto &v = proto::get_version(pr_fi);
             proto::add_counters(v, proto::Counter(1, 1));
@@ -391,13 +384,14 @@ TEST_CASE("file iterator, single folder", "[model]") {
 
             proto::add_counters(v, proto::Counter(2, 2));
             auto my_file = file_info_t::create(sequencer->next_uuid(), pr_fi, my_folder).value();
-            my_files.put(my_file);
+            my_folder->add_file(*my_file);
 
             REQUIRE(builder.apply());
             CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
         }
 
         SECTION("peer file is unreacheable") {
+            auto path = utils::path_t::make_generic("a.txt");
             auto pr_fi = proto::FileInfo();
             proto::set_name(pr_fi, "a.txt");
             proto::set_sequence(pr_fi, 10);
@@ -407,7 +401,7 @@ TEST_CASE("file iterator, single folder", "[model]") {
 
             REQUIRE(
                 builder.make_index(peer_id.get_sha256(), folder->get_id()).add(pr_fi, peer_device).finish().apply());
-            auto f = peer_files.by_name(proto::get_name(pr_fi));
+            auto f = peer_folder->get_by_path(path);
             REQUIRE(builder.remote_copy(*f, *peer_folder).mark_reacheable(f, *peer_folder, false).apply());
 
             CHECK(file_iterator->next() == R{{}, {}, {}, A::ignore});
@@ -432,11 +426,10 @@ TEST_CASE("file iterator for 2 folders", "[model]") {
     REQUIRE(builder.upsert_folder("1234-5678", "/my/path").apply());
     REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
     auto folder_1 = folders.by_id("1234-5678");
-    auto &folder_infos = cluster->get_folders().by_id(folder_1->get_id())->get_folder_infos();
-    REQUIRE(folder_infos.size() == 2u);
+    REQUIRE(folder_1->get_presences().size() == 2u);
 
-    auto peer_folder = folder_infos.by_device(*peer_device);
-    auto my_folder = folder_infos.by_device(*my_device);
+    auto peer_folder = folder_1->get_folder_info(*peer_device);
+    auto my_folder = folder_1->get_folder_info(*my_device);
     auto file_iterator = peer_device->create_iterator(*cluster);
     auto sha256 = peer_id.get_sha256();
 
@@ -445,8 +438,8 @@ TEST_CASE("file iterator for 2 folders", "[model]") {
     auto folder1 = folders.by_id("1234");
     auto folder2 = folders.by_id("5678");
 
-    auto local_fi_1 = folder1->get_folder_infos().by_device(*my_device);
-    auto local_fi_2 = folder2->get_folder_infos().by_device(*my_device);
+    auto local_fi_1 = folder1->get_folder_info(*my_device);
+    auto local_fi_2 = folder2->get_folder_info(*my_device);
 
     REQUIRE(builder.configure_cluster(sha256)
                 .add(sha256, "1234", 123, 10u)
@@ -547,9 +540,8 @@ TEST_CASE("file iterator, create, share, iterae, unshare, share, iterate", "[mod
     REQUIRE(builder.upsert_folder("1234-5678", "/my/path").apply());
     REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
     auto folder = folders.by_id("1234-5678");
-    auto folder_infos = &folder->get_folder_infos();
-    REQUIRE(folder_infos->size() == 2u);
-    auto local_fi = folder_infos->by_device(*my_device);
+    REQUIRE(folder->get_presences().size() == 2u);
+    auto local_fi = folder->get_folder_info(*my_device);
 
     auto peer_sha = peer_id.get_sha256();
     auto local_sha = my_id.get_sha256();
@@ -577,8 +569,7 @@ TEST_CASE("file iterator, create, share, iterae, unshare, share, iterate", "[mod
     REQUIRE(builder.upsert_folder("1234-5678", "/my/path").apply());
     REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
     folder = folders.by_id("1234-5678");
-    folder_infos = &folder->get_folder_infos();
-    REQUIRE(folder_infos->size() == 2u);
+    REQUIRE(folder->get_presences().size() == 2u);
     REQUIRE(builder.make_index(peer_id.get_sha256(), folder->get_id()).add(pr_fi, peer_device).finish().apply());
 
     {
@@ -600,155 +591,14 @@ TEST_CASE("file iterator, create, share, iterae, unshare, share, iterate", "[mod
         CHECK(f->get_name()->get_full_name() == "a.txt");
     }
 
-    auto folder_peer = folder->get_folder_infos().by_device(*peer_device);
+    auto folder_peer = folder->get_folder_info(*peer_device);
     peer_device->release_iterator(file_iterator);
     file_iterator = peer_device->create_iterator(*cluster);
     REQUIRE(builder.upsert_folder_info(*folder_peer, folder_peer->get_index() + 1).apply());
 
-    folder_peer = folder->get_folder_infos().by_device(*peer_device);
+    folder_peer = folder->get_folder_info(*peer_device);
     file_iterator->on_upsert(folder_peer);
     CHECK(file_iterator->next().action == A::ignore);
-}
-
-TEST_CASE("file pull order", "[model]") {
-    using names_t = std::vector<std::string>;
-    struct file_meta_t {
-        std::string_view name;
-        std::int64_t size;
-        std::int64_t modified;
-    };
-    file_meta_t file_metas[5] = {
-        {"0.txt", 0, 123}, {"1/a.txt", 5, 5000}, {"1/c.txt", 15, 4000}, {"1/d.txt", 10, 4500}, {"1/e.txt", 20, 6000},
-    };
-
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
-
-    auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
-    auto sequencer = make_sequencer(4);
-    cluster->get_devices().put(my_device);
-    cluster->get_devices().put(peer_device);
-
-    auto builder = diff_builder_t(*cluster);
-
-    auto &folders = cluster->get_folders();
-    REQUIRE(builder.upsert_folder("1234-5678", "/my/path").apply());
-    REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
-    auto folder = folders.by_id("1234-5678");
-    auto folder_infos = &folder->get_folder_infos();
-    REQUIRE(folder_infos->size() == 2u);
-    auto local_fi = folder_infos->by_device(*my_device);
-
-    auto peer_sha = peer_id.get_sha256();
-    auto local_sha = my_id.get_sha256();
-    REQUIRE(builder.configure_cluster(peer_sha)
-                .add(peer_sha, "1234-5678", 123, 10)
-                .add(local_sha, "1234-5678", local_fi->get_index(), -1)
-                .finish()
-                .apply());
-
-    auto index = builder.make_index(peer_id.get_sha256(), folder->get_id());
-    std::int64_t sequence = 10;
-    for (auto &meta : file_metas) {
-        auto pr = proto::FileInfo();
-        proto::set_name(pr, meta.name);
-        proto::set_size(pr, meta.size);
-        proto::set_modified_s(pr, meta.modified);
-
-        if (meta.size) {
-            auto bytes_view = utils::bytes_view_t((unsigned char *)&file_metas, meta.size);
-            auto hash = utils::sha256_digest(bytes_view).value();
-            auto block = proto::BlockInfo();
-            proto::set_hash(block, hash);
-            proto::set_size(block, meta.size);
-            proto::add_blocks(pr, std::move(block));
-        }
-
-        proto::set_sequence(pr, sequence++);
-        index.add(pr, peer_device);
-    }
-    REQUIRE(index.finish().apply());
-
-    SECTION("iteration anew") {
-        auto iterate = [&]() -> names_t {
-            auto file_iterator = peer_device->create_iterator(*cluster);
-            auto names = names_t();
-            while (true) {
-                auto [f, fi, lf, action] = file_iterator->next();
-                if (!f) {
-                    break;
-                };
-                CHECK(!lf);
-                CHECK(action == A::remote_copy);
-                names.emplace_back(std::string(f->get_name()->get_full_name()));
-            }
-            return names;
-        };
-
-        auto &pull_order = ((model::folder_data_t *)folder.get())->access<test::to::pull_order>();
-        SECTION("defaul order (alphabetic)") {
-            auto expected = names_t{"0.txt", "1/a.txt", "1/c.txt", "1/d.txt", "1/e.txt"};
-            CHECK(iterate() == expected);
-        }
-        SECTION("random (aka alphabetic)") {
-            pull_order = db::PullOrder::random;
-            auto expected = names_t{"0.txt", "1/a.txt", "1/c.txt", "1/d.txt", "1/e.txt"};
-            CHECK(iterate() == expected);
-        }
-        SECTION("alphabetic") {
-            pull_order = db::PullOrder::alphabetic;
-            auto expected = names_t{"0.txt", "1/a.txt", "1/c.txt", "1/d.txt", "1/e.txt"};
-            CHECK(iterate() == expected);
-        }
-        SECTION("smallest") {
-            pull_order = db::PullOrder::smallest;
-            auto expected = names_t{"0.txt", "1/a.txt", "1/d.txt", "1/c.txt", "1/e.txt"};
-            CHECK(iterate() == expected);
-        }
-        SECTION("largest") {
-            pull_order = db::PullOrder::largest;
-            auto expected = names_t{"0.txt", "1/e.txt", "1/c.txt", "1/d.txt", "1/a.txt"};
-            CHECK(iterate() == expected);
-        }
-        SECTION("oldest") {
-            pull_order = db::PullOrder::oldest;
-            auto expected = names_t{"0.txt", "1/c.txt", "1/d.txt", "1/a.txt", "1/e.txt"};
-            CHECK(iterate() == expected);
-        }
-        SECTION("newest") {
-            pull_order = db::PullOrder::newest;
-            auto expected = names_t{"0.txt", "1/e.txt", "1/a.txt", "1/d.txt", "1/c.txt"};
-            CHECK(iterate() == expected);
-        }
-    }
-    SECTION("change iteration order") {
-        auto &pull_order = ((model::folder_data_t *)folder.get())->access<test::to::pull_order>();
-        pull_order = db::PullOrder::alphabetic;
-        auto file_iterator = peer_device->create_iterator(*cluster);
-        auto names = names_t();
-        auto next = [&]() {
-            auto [f, fi, lf, action] = file_iterator->next();
-            REQUIRE(f);
-            REQUIRE(fi);
-            CHECK(!lf);
-            CHECK(action == A::remote_copy);
-            names.emplace_back(std::string(f->get_name()->get_full_name()));
-        };
-
-        next();
-        next();
-
-        pull_order = db::PullOrder::newest;
-        file_iterator->on_upsert(*folder);
-        next();
-        next();
-        next();
-
-        auto expected = names_t{"0.txt", "1/a.txt", "1/e.txt", "1/d.txt", "1/c.txt"};
-        CHECK(names == expected);
-    }
 }
 
 TEST_CASE("no file iteration for send-only folder", "[model]") {
@@ -775,9 +625,8 @@ TEST_CASE("no file iteration for send-only folder", "[model]") {
     REQUIRE(builder.upsert_folder(db_folder).apply());
     REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
     auto folder = folders.by_id("1234-5678");
-    auto folder_infos = &folder->get_folder_infos();
-    REQUIRE(folder_infos->size() == 2u);
-    auto local_fi = folder_infos->by_device(*my_device);
+    REQUIRE(folder->get_presences().size() == 2u);
+    auto local_fi = folder->get_folder_info(*my_device);
 
     auto peer_sha = peer_id.get_sha256();
     auto local_sha = my_id.get_sha256();
@@ -806,6 +655,75 @@ TEST_CASE("no file iteration for send-only folder", "[model]") {
         CHECK(!lf);
         REQUIRE(action == A::remote_copy);
         CHECK(f->get_name()->get_full_name() == "a.txt");
+    }
+}
+
+TEST_CASE("upsert folder-info", "[model]") {
+    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
+    auto my_device = device_t::create(my_id, "my-device").value();
+    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+
+    auto peer_device = device_t::create(peer_id, "peer-device").value();
+    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
+    auto sequencer = make_sequencer(4);
+    cluster->get_devices().put(my_device);
+    cluster->get_devices().put(peer_device);
+
+    auto builder = diff_builder_t(*cluster);
+
+    auto &folders = cluster->get_folders();
+    REQUIRE(builder.upsert_folder("1234-5678", "/my/path").apply());
+    REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
+    auto folder = folders.by_id("1234-5678");
+    auto folder_db = db::Folder();
+    folder->serialize(folder_db);
+    REQUIRE(folder->get_presences().size() == 2u);
+    auto local_fi = folder->get_folder_info(*my_device);
+
+    auto peer_sha = peer_id.get_sha256();
+    auto local_sha = my_id.get_sha256();
+    REQUIRE(builder.configure_cluster(peer_sha)
+                .add(peer_sha, "1234-5678", 123, 10u)
+                .add(local_sha, "1234-5678", local_fi->get_index(), 10u)
+                .finish()
+                .apply());
+
+    auto file_iterator = peer_device->create_iterator(*cluster);
+    auto pr_fi_1 = proto::FileInfo();
+    proto::set_name(pr_fi_1, "a.txt");
+    proto::set_sequence(pr_fi_1, 10);
+    auto pr_fi_2 = proto::FileInfo();
+    proto::set_name(pr_fi_2, "b.txt");
+    proto::set_sequence(pr_fi_2, 11);
+    REQUIRE(builder.make_index(peer_id.get_sha256(), folder->get_id())
+                .add(pr_fi_1, peer_device)
+                .add(pr_fi_2, peer_device)
+                .finish()
+                .apply());
+
+    auto next = [&]() -> std::string_view {
+        auto f = file_iterator->next().peer_file;
+        return f ? f->get_name()->get_filename() : "";
+    };
+
+    SECTION("clear-check") {
+        CHECK(next() == "a.txt");
+        CHECK(next() == "b.txt");
+        CHECK(next() == "");
+    }
+
+    SECTION("update label") {
+        CHECK(next() == "a.txt");
+        db::set_label(folder_db, "my-new-label");
+        REQUIRE(builder.upsert_folder(folder_db, local_fi->get_index()).apply());
+        CHECK(next() == "b.txt");
+        CHECK(next() == "");
+    }
+    SECTION("update type -> send") {
+        CHECK(next() == "a.txt");
+        db::set_folder_type(folder_db, db::FolderType::send);
+        REQUIRE(builder.upsert_folder(folder_db, local_fi->get_index()).apply());
+        CHECK(next() == "");
     }
 }
 

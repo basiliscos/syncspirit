@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2019-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2019-2026 Ivan Baidakou
 
 #include "test-utils.h"
 #include "diff-builder.h"
@@ -28,10 +28,11 @@ TEST_CASE("new file diff", "[model]") {
 
     auto &blocks_map = cluster->get_blocks();
     auto folder = cluster->get_folders().by_id("1234-5678");
-    auto folder_my = folder->get_folder_infos().by_device(*my_device);
-    auto folder_peer = folder->get_folder_infos().by_device(*peer_device);
+    auto folder_my = folder->get_folder_info(*my_device);
+    auto folder_peer = folder->get_folder_info(*peer_device);
 
     auto pr_file = proto::FileInfo();
+    auto path = utils::path_t::make_generic("a.txt");
     proto::set_name(pr_file, "a.txt");
     proto::set_sequence(pr_file, folder_peer->get_max_sequence() + 1);
     auto &version = proto::get_version(pr_file);
@@ -43,9 +44,10 @@ TEST_CASE("new file diff", "[model]") {
     SECTION("trivial cases") {
         SECTION("no file on my side, clone blockless file") {
             auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file, folder_peer).value();
-            REQUIRE(folder_peer->add_strict(file_peer));
+            folder_peer->add_file(*file_peer);
+            file_peer->commit({});
             REQUIRE(builder.remote_copy(*file_peer, *folder_peer).apply());
-            auto file_my = folder_my->get_file_infos().by_name(proto::get_name(pr_file));
+            auto file_my = folder_my->get_by_path(path);
             REQUIRE(file_my);
             CHECK(file_my->is_locally_available());
             CHECK(file_my->get_sequence() == 1);
@@ -53,29 +55,26 @@ TEST_CASE("new file diff", "[model]") {
         }
 
         SECTION("with blocks") {
-            proto::set_size(pr_file, 5ul);
-            proto::set_block_size(pr_file, 5ul);
-
-            auto &b = proto::add_blocks(pr_file);
-            proto::set_hash(b, as_bytes("12345"));
-            proto::set_size(b, 5);
+            auto b = test::append_block(pr_file, "12345");
             auto bi = model::block_info_t::create(b).value();
             blocks_map.put(bi);
 
             auto file_my = file_info_t::create(sequencer->next_uuid(), pr_file, folder_my).value();
             file_my->assign_block(bi.get(), 0);
             file_my->mark_local_available(0);
-            REQUIRE(folder_my->add_strict(file_my));
+            folder_my->add_file(*file_my);
+            file_my->commit({});
 
             SECTION("with same blocks as peer") {
                 proto::set_modified_s(pr_file, 123);
                 auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file, folder_peer).value();
-                REQUIRE(folder_peer->add_strict(file_peer));
                 file_peer->assign_block(bi.get(), 0);
                 file_peer->mark_local_available(0);
+                folder_peer->add_file(*file_peer);
+                file_peer->commit({});
                 REQUIRE(builder.remote_copy(*file_peer, *folder_peer).apply());
 
-                file_my = folder_my->get_file_infos().by_name(proto::get_name(pr_file));
+                file_my = folder_my->get_by_path(path);
                 REQUIRE(file_my);
                 CHECK(file_my->is_locally_available());
                 CHECK(file_my->get_sequence() == 2);
@@ -87,10 +86,11 @@ TEST_CASE("new file diff", "[model]") {
                 proto::set_size(pr_file, 0);
                 proto::set_block_size(pr_file, 0);
                 auto file_peer = file_info_t::create(sequencer->next_uuid(), pr_file, folder_peer).value();
-                REQUIRE(folder_peer->add_strict(file_peer));
+                folder_peer->add_file(*file_peer);
+                file_peer->commit({});
                 REQUIRE(builder.remote_copy(*file_peer, *folder_peer).apply());
 
-                file_my = folder_my->get_file_infos().by_name(proto::get_name(pr_file));
+                file_my = folder_my->get_by_path(path);
                 REQUIRE(file_my);
                 CHECK(file_my->is_locally_available());
                 CHECK(file_my->get_sequence() == 2);

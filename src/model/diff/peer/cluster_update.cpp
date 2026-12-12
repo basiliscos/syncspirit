@@ -106,9 +106,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
                 auto uf_key = utils::bytes_t(key.begin(), key.end());
                 confirmed_pending_folders.emplace(uf_key);
                 auto index_match = uf->get_index() == index_id;
-                auto sequence_match = uf->get_max_sequence() == proto::get_max_sequence(d);
-                bool actual = index_match && sequence_match;
-                if (!actual) {
+                if (!index_match) {
                     removed_pending_folders.emplace(std::move(uf_key));
                 } else {
                     return;
@@ -128,7 +126,6 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
         auto &db_fi = db::get_folder_info(db);
         auto &db_f = db::get_folder(db);
         db::set_index_id(db_fi, proto::get_index_id(d));
-        db::set_max_sequence(db_fi, proto::get_max_sequence(d));
         db::set_id(db_f, proto::get_id(f));
         db::set_label(db_f, label);
         db::set_ignore_permissions(db_f, proto::get_ignore_permissions(f));
@@ -179,7 +176,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
 
         auto r = try_make_path(label);
         if (!r) {
-            r = try_make_path(folder_id);
+            r = std::move(try_make_path(folder_id));
         }
         if (!r) {
             this->ec = r.assume_error();
@@ -235,7 +232,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
     auto is_shared_with_source = [&](std::string_view folder_id) {
         auto folder = cluster.get_folders().by_id(folder_id);
         if (folder) {
-            if (folder->get_folder_infos().by_device(source)) {
+            if (folder->get_folder_info(source)) {
                 return true;
             }
         }
@@ -257,7 +254,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
         auto folder = folders.by_id(folder_id);
         LOG_DEBUG(log, "cluster_update_t, folder label = '{}', id = '{}'", folder_label, folder_id);
         auto devices_count = proto::get_devices_size(f);
-        for (int j = 0; j < devices_count; ++j) {
+        for (std::size_t j = 0; j < devices_count; ++j) {
             auto &d = proto::get_devices(f, j);
             auto device_sha = proto::get_id(d);
             auto device_opt = model::device_id_t::from_sha256(device_sha);
@@ -292,7 +289,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
 
             auto folder_info = model::folder_info_ptr_t();
             if (folder && device) {
-                folder_info = folder->get_folder_infos().by_device_id(device_sha);
+                folder_info = folder->get_folder_info(device_sha);
             }
 
             if (device_sha != sha256 && device.get() != cluster.get_device()) {
@@ -359,10 +356,9 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
     for (size_t i = 0; i < folders_count; ++i) {
         auto &f = proto::get_folders(message, i);
         auto folder_id = proto::get_id(f);
-        auto folder_label = proto::get_label(f);
         auto folder = folders.by_id(folder_id);
         auto devices_count = proto::get_devices_size(f);
-        for (int j = 0; j < devices_count; ++j) {
+        for (std::size_t j = 0; j < devices_count; ++j) {
             auto &d = proto::get_devices(f, j);
             auto device_sha = proto::get_id(d);
             if ((device_sha == sha256) || device_sha == cluster.get_device()->device_id().get_sha256()) {
@@ -390,7 +386,7 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
 
             auto folder_info = model::folder_info_ptr_t();
             if (folder && device) {
-                folder_info = folder->get_folder_infos().by_device_id(device_sha);
+                folder_info = folder->get_folder_info(device_sha);
             }
 
             if (!folder_info && source.is_introducer()) {
@@ -418,11 +414,11 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
 
     for (auto it_f : folders) {
         auto &folder = it_f.item;
-        auto folder_info = folder->get_folder_infos().by_device(source);
+        auto folder_info = folder->get_folder_info(source);
         if (folder_info) {
             if (!confirmed_folders.contains(folder_info->get_key())) {
                 if (folder_info->get_max_sequence()) {
-                    removed_folders.emplace(folder_info->get_uuid(), folder_info.get());
+                    removed_folders.emplace(folder_info->get_uuid(), folder_info);
                     reshared_folders.emplace(folder_info);
                 }
             }
@@ -432,9 +428,8 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
     keys_view_t removed_introduced_devices;
     if (!source.get_skip_introduction_removals()) {
         for (auto fit : cluster.get_folders()) {
-            auto &folder_infos = fit.item->get_folder_infos();
-            for (auto it : folder_infos) {
-                auto &fi = *it.item;
+            for (auto &p : fit.item->get_presences()) {
+                auto &fi = *static_cast<model::folder_info_t *>(p.get());
                 auto &i_device = fi.get_device()->device_id();
                 if (fi.is_introduced_by(source.device_id())) {
                     auto remove_fi = !confirmed_folders.count(fi.get_key()) && !removed_folders.count(fi.get_uuid());

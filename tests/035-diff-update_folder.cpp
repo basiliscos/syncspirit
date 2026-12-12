@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2025-2026 Ivan Baidakou
 
 #include "test-utils.h"
 #include "model/cluster.h"
@@ -14,14 +14,14 @@ using namespace syncspirit::proto;
 using namespace syncspirit::test;
 
 TEST_CASE("folder update (Index)", "[model]") {
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
 
     auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
     auto sequencer = model::make_sequencer(5);
-    cluster->get_devices().put(my_device);
+    cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
     auto index_id = uint64_t{0x1234};
@@ -53,14 +53,14 @@ TEST_CASE("folder update (Index)", "[model]") {
 };
 
 TEST_CASE("folder update (Index), ignore blocks on non-files", "[model]") {
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
 
     auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
     auto sequencer = model::make_sequencer(5);
-    cluster->get_devices().put(my_device);
+    cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
     auto index_id = uint64_t{0x1234};
@@ -88,18 +88,18 @@ TEST_CASE("folder update (Index), ignore blocks on non-files", "[model]") {
 
     auto &folders = cluster->get_folders();
     auto folder = folders.by_id("1234-5678");
-    auto folder_peer = folder->get_folder_infos().by_device(*peer_device);
-    CHECK(folder_peer->get_file_infos().size() == 1);
+    auto folder_peer = folder->get_folder_info(*peer_device);
+    CHECK(folder_peer->get_children().size() == 1);
 };
 
 TEST_CASE("update folder-2 (via Index)", "[model]") {
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
 
     auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
-    cluster->get_devices().put(my_device);
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
+    cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
     auto &folders = cluster->get_folders();
@@ -114,7 +114,7 @@ TEST_CASE("update folder-2 (via Index)", "[model]") {
 
     auto sha256 = peer_id.get_sha256();
     SECTION("successful case") {
-        auto peer_folder_info = folder->get_folder_infos().by_device(*peer_device);
+        auto peer_folder_info = folder->get_folder_info(*peer_device);
 
         auto pr_file = proto::FileInfo();
         proto::set_name(pr_file, "a.txt");
@@ -168,14 +168,14 @@ TEST_CASE("update folder-2 (via Index)", "[model]") {
         SECTION("valid cases") {
             REQUIRE(builder.make_index(sha256, "1234-5678").add(pr_file, peer_device).finish().apply());
 
-            auto &peer_files = peer_folder_info->get_file_infos();
-            REQUIRE(peer_files.size() == 1);
-            auto f = peer_files.by_name("a.txt");
+            auto path = utils::path_t::make_generic("a.txt");
+            REQUIRE(peer_folder_info->get_children().size() == 1);
+            auto f = peer_folder_info->get_by_path(path);
             REQUIRE(f);
 
             SECTION("exactly the same file is added, and it's duplicate is ignored") {
                 REQUIRE(builder.make_index(sha256, "1234-5678").add(pr_file, peer_device).finish().apply());
-                REQUIRE(peer_files.size() == 1);
+                REQUIRE(peer_folder_info->get_children().size() == 1);
             }
 
             SECTION("when a file with existing name is added, key & instance are kept") {
@@ -183,9 +183,9 @@ TEST_CASE("update folder-2 (via Index)", "[model]") {
                 proto::set_modified_s(pr_file, 2);
                 REQUIRE(builder.make_index(sha256, "1234-5678").add(pr_file, peer_device).finish().apply());
 
-                REQUIRE(peer_files.size() == 1);
-                auto same_f = peer_files.by_name(proto::get_name(pr_file));
-                CHECK(same_f.get() == f.get());
+                REQUIRE(peer_folder_info->get_children().size() == 1);
+                auto same_f = peer_folder_info->get_by_path(path);
+                CHECK(same_f == f);
                 CHECK(same_f->get_full_id() == f->get_full_id());
             }
 
@@ -197,7 +197,7 @@ TEST_CASE("update folder-2 (via Index)", "[model]") {
                 proto::set_hash(b, b2_hash);
                 REQUIRE(builder.make_index(sha256, "1234-5678").add(pr_file, peer_device).finish().apply());
 
-                REQUIRE(peer_files.size() == 1);
+                REQUIRE(peer_folder_info->get_children().size() == 1);
                 REQUIRE(blocks_map.size() == 1);
                 auto new_block = *blocks_map.begin();
                 CHECK(new_block != prev_block);
@@ -252,24 +252,24 @@ TEST_CASE("update folder-2 (via Index)", "[model]") {
 
         REQUIRE(builder.make_index(sha256, "1234-5678").add(pr_file, peer_device).finish().apply());
 
-        auto peer_folder = folder->get_folder_infos().by_device(*peer_device);
-        auto &peer_files = peer_folder->get_file_infos();
-        REQUIRE(peer_files.size() == 1);
+        auto peer_folder = folder->get_folder_info(*peer_device);
+        REQUIRE(peer_folder->get_children().size() == 1);
 
-        auto file = peer_files.by_name("a.txt");
+        auto path = utils::path_t::make_generic("a.txt");
+        auto file = peer_folder->get_by_path(path);
         REQUIRE(file);
         CHECK(file->get_size() == 0);
     }
 }
 
 TEST_CASE("move block", "[model]") {
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
 
     auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
-    cluster->get_devices().put(my_device);
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
+    cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
     auto &folders = cluster->get_folders();
@@ -321,13 +321,13 @@ TEST_CASE("move block", "[model]") {
 }
 
 TEST_CASE("duplicate blocks", "[model]") {
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
 
     auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
-    cluster->get_devices().put(my_device);
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
+    cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
     auto &folders = cluster->get_folders();
@@ -370,13 +370,13 @@ TEST_CASE("duplicate blocks", "[model]") {
 }
 
 TEST_CASE("update folder-3: duplicate files", "[model]") {
-    auto my_id = device_id_t::from_string("KHQNO2S-5QSILRK-YX4JZZ4-7L77APM-QNVGZJT-EKU7IFI-PNEPBMY-4MXFMQD").value();
-    auto my_device = device_t::create(my_id, "my-device").value();
-    auto peer_id = device_id_t::from_string("VUV42CZ-IQD5A37-RPEBPM4-VVQK6E4-6WSKC7B-PVJQHHD-4PZD44V-ENC6WAZ").value();
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
 
     auto peer_device = device_t::create(peer_id, "peer-device").value();
-    auto cluster = cluster_ptr_t(new cluster_t(my_device, 1));
-    cluster->get_devices().put(my_device);
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
+    cluster->get_devices().put(local_device);
     cluster->get_devices().put(peer_device);
 
     auto &folders = cluster->get_folders();
@@ -392,7 +392,7 @@ TEST_CASE("update folder-3: duplicate files", "[model]") {
 
     auto sha256 = peer_id.get_sha256();
 
-    auto folder_peer = folder->get_folder_infos().by_device(*peer_device);
+    auto folder_peer = folder->get_folder_info(*peer_device);
 
     auto pr_file = proto::FileInfo();
     proto::set_name(pr_file, "a.txt");
@@ -439,7 +439,7 @@ TEST_CASE("update folder-3: duplicate files", "[model]") {
 
         CHECK(blocks_map.size() == 2);
         CHECK(folder_peer->get_max_sequence() == 11ul);
-        CHECK(folder_peer->get_file_infos().size() == 1);
+        CHECK(folder_peer->get_children().size() == 1);
     }
     SECTION("2 diffs with the exacly same file") {
         blocks_map.clear();
@@ -451,11 +451,124 @@ TEST_CASE("update folder-3: duplicate files", "[model]") {
             .apply());
         // clang-format on
 
-        folder_peer = folder->get_folder_infos().by_device(*peer_device);
+        folder_peer = folder->get_folder_info(*peer_device);
 
         CHECK(blocks_map.size() == 1);
         CHECK(folder_peer->get_max_sequence() == 10ul);
-        CHECK(folder_peer->get_file_infos().size() == 1);
+        CHECK(folder_peer->get_children().size() == 1);
+    }
+}
+
+TEST_CASE("update folder-3: out-of-order files", "[model]") {
+    auto local_id = device_id_t::from_string(device_id_local).value();
+    auto local_device = device_t::create(local_id, "my-device").value();
+    auto peer_id = device_id_t::from_string(device_id_peer_1).value();
+
+    auto peer_device = device_t::create(peer_id, "peer-device").value();
+    auto cluster = cluster_ptr_t(new cluster_t(local_device, 1));
+    cluster->get_devices().put(local_device);
+    cluster->get_devices().put(peer_device);
+
+    auto &folders = cluster->get_folders();
+    auto builder = diff_builder_t(*cluster);
+
+    REQUIRE(builder.upsert_folder("1234-5678", "/my/path").upsert_folder("5555-4444", "/p2").apply());
+    auto folder = folders.by_id("1234-5678");
+
+    REQUIRE(builder.share_folder(peer_id.get_sha256(), "1234-5678").apply());
+
+    auto pr_index = proto::Index();
+    proto::set_folder(pr_index, "1234-5678");
+
+    auto sha256 = peer_id.get_sha256();
+
+    auto folder_peer = folder->get_folder_info(*peer_device);
+    auto peer_sequence = std::int64_t{5};
+
+    auto mk_file = [&](std::string_view name, FileInfoType type = FileInfoType::DIRECTORY) -> proto::FileInfo {
+        auto file = proto::FileInfo();
+        proto::set_name(file, name);
+        proto::set_type(file, type);
+        proto::set_sequence(file, ++peer_sequence);
+        proto::set_modified_s(file, 1);
+        return file;
+    };
+
+    SECTION("single ooo file") {
+        auto sample_file = mk_file("some/file/path/content.bin");
+        auto initial_seq = folder_peer->get_max_sequence();
+        REQUIRE(builder.make_index(sha256, "1234-5678").add(sample_file, peer_device).finish().apply());
+        CHECK(folder_peer->get_max_sequence() == initial_seq);
+        CHECK(folder_peer->get_children().size() == 0);
+        CHECK(folder_peer->get_seen_dirs().empty());
+        CHECK(folder_peer->get_orphaned_files().container.size() == 1);
+    }
+
+    SECTION("parent dir is in previous update") {
+        auto sample_1 = mk_file("dir");
+        auto sample_2 = mk_file("dir/sub-dir");
+
+        auto path_1 = utils::path_t::make_generic("dir");
+        auto path_2 = utils::path_t::make_generic("dir/sub-dir");
+
+        REQUIRE(builder.make_index(sha256, "1234-5678")
+                    .add(sample_1, peer_device)
+                    .finish()
+                    .make_index(sha256, "1234-5678")
+                    .add(sample_2, peer_device)
+                    .finish()
+                    .apply());
+
+        auto f1 = folder_peer->get_by_path(path_1);
+        REQUIRE(f1);
+        CHECK(f1->get_children().size() == 1);
+
+        auto f2 = folder_peer->get_by_path(path_2);
+        REQUIRE(f2);
+        CHECK(f2->get_sequence() == peer_sequence);
+        CHECK(f2->get_sequence() == folder_peer->get_max_sequence());
+        CHECK(f2->get_parent() == f1);
+        CHECK(folder_peer->get_seen_dirs().empty());
+    }
+
+    SECTION("reverse OOO, self contained update") {
+        auto sample_1 = mk_file("a/b/c");
+        auto sample_2 = mk_file("a/b");
+        auto sample_3 = mk_file("a");
+
+        auto path_1 = utils::path_t::make_generic("a/b/c");
+        auto path_2 = utils::path_t::make_generic("a/b");
+        auto path_3 = utils::path_t::make_generic("a");
+
+        REQUIRE(builder.make_index(sha256, "1234-5678")
+                    .add(sample_1, peer_device)
+                    .add(sample_2, peer_device)
+                    .add(sample_3, peer_device)
+                    .finish()
+                    .apply());
+
+        CHECK(folder_peer->get_by_path(path_1));
+        CHECK(folder_peer->get_by_path(path_2));
+        CHECK(folder_peer->get_by_path(path_3));
+        CHECK(folder_peer->get_seen_dirs().empty());
+    }
+
+    SECTION("restore ooo file") {
+        auto file_1 = mk_file("path/content.bin");
+        REQUIRE(builder.make_index(sha256, "1234-5678").add(file_1, peer_device).finish().apply());
+        CHECK(folder_peer->get_children().size() == 0);
+        CHECK(folder_peer->get_seen_dirs().empty());
+        CHECK(folder_peer->get_orphaned_files().container.size() == 1);
+
+        auto file_2 = mk_file("path");
+        REQUIRE(builder.make_index(sha256, "1234-5678").add(file_2, peer_device).finish().apply());
+
+        auto path_1 = utils::path_t::make_generic("path");
+        auto path_2 = utils::path_t::make_generic("path/content.bin");
+        CHECK(folder_peer->get_by_path(path_1));
+        CHECK(folder_peer->get_by_path(path_2));
+        CHECK(folder_peer->get_seen_dirs().empty());
+        CHECK(folder_peer->get_orphaned_files().container.empty());
     }
 }
 

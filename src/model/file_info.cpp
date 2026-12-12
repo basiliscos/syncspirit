@@ -8,6 +8,7 @@
 #include "db/prefix.h"
 #include "misc/error_code.h"
 #include "misc/file_iterator.h"
+#include "misc/resolver.h"
 #include "proto/proto-helpers.h"
 #include "utils/bytes_comparator.hpp"
 #include "utils/path_view.hpp"
@@ -18,6 +19,10 @@
 #include <set>
 
 namespace syncspirit::model {
+
+using F = presence_t::features_t;
+
+static constexpr auto LOCAL_FLAGS = F::synchronizing | F::unreachable | F::available | F::local;
 
 static const auto empty_block = []() -> proto::BlockInfo {
     unsigned char digest[SHA256_DIGEST_LENGTH];
@@ -158,18 +163,20 @@ file_info_t::size_full_t::~size_full_t() {}
 
 file_info_t::size_less_t::~size_less_t() {}
 
-file_info_t::file_info_t(utils::bytes_view_t key_, const folder_info_ptr_t &folder_info) noexcept {
+file_info_t::file_info_t(utils::bytes_view_t key_, const folder_info_ptr_t &folder_info) noexcept
+    : presence_t{nullptr, folder_info->get_device()} {
     auto uuid_from_key = key_.subspan(1);
     assert(uuid_from_key.subspan(0, uuid_length) == folder_info->get_uuid());
     std::copy(uuid_from_key.begin(), uuid_from_key.end(), key);
 }
 
-file_info_t::file_info_t(const bu::uuid &uuid, const folder_info_ptr_t &folder_info_) noexcept {
+file_info_t::file_info_t(const bu::uuid &uuid, const folder_info_ptr_t &folder_info_) noexcept
+    : presence_t{nullptr, folder_info_->get_device()} {
     fill(key, uuid, folder_info_);
 }
 
 file_info_t::~file_info_t() {
-    if (flags & f_type_file) {
+    if (is_file()) {
         auto &blocks = content.file.blocks;
         for (auto b_raw : blocks) {
             if (!b_raw) {
@@ -199,10 +206,14 @@ utils::bytes_t file_info_t::create_key(const bu::uuid &uuid, const folder_info_p
     return key;
 }
 
+file_info_t *file_info_t::get_sibling_file(const device_t *device) noexcept {
+    return get_typed_sibling<file_info_t>(device);
+}
+
 auto file_info_t::get_name() const noexcept -> const utils::path_ptr_t & { return name; }
 
 std::uint64_t file_info_t::get_block_offset(size_t block_index) const noexcept {
-    assert(flags & f_type_file && !content.file.blocks.empty());
+    assert(is_file() && !content.file.blocks.empty());
     auto ptr = reinterpret_cast<std::uintptr_t>(content.file.blocks.front());
     auto block = reinterpret_cast<const block_info_t *>(ptr & PTR_MASK);
     return block->get_size() * block_index;
@@ -210,25 +221,26 @@ std::uint64_t file_info_t::get_block_offset(size_t block_index) const noexcept {
 
 auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t &path_cache) noexcept
     -> outcome::result<void> {
-    flags = (flags & ~0b111111) | as_flags(db::get_type(source));
+    features = (features & ~LOCAL_FLAGS) | as_flags(db::get_type(source));
     name = path_cache.get_path(db::get_name(source));
-    sequence = db::get_sequence(source);
+    statistics.max_sequence = max_sequence = db::get_sequence(source);
     permissions = {db::get_permissions(source), db::get_no_permissions(source)};
     modification = {db::get_modified_s(source), db::get_modified_ns(source)};
     modified_by = db::get_modified_by(source);
     if (db::get_deleted(source)) {
-        flags |= flags_t::f_deleted;
+        features |= features_t::deleted;
     }
     if (db::get_invalid(source)) {
-        flags |= flags_t::f_invalid;
+        features |= features_t::invalid;
     }
+    features |= features_t::cluster;
 
     version = version_t(db::get_version(source));
 
-    if (flags & f_type_file) {
+    if (is_file()) {
         new (&content.file) size_full_t();
         auto declared_size = db::get_size(source);
-        bool has_content = declared_size && (flags & f_type_file);
+        bool has_content = declared_size;
         auto block_size = db::get_blocks_size(source);
         auto blocks_count = has_content ? block_size : 0;
         if (blocks_count) {
@@ -246,23 +258,24 @@ auto file_info_t::fields_update(const db::FileInfo &source, utils::path_cache_t 
 auto file_info_t::fields_update(const proto::FileInfo &source, utils::path_cache_t &path_cache) noexcept
     -> outcome::result<void> {
     name = path_cache.get_path(proto::get_name(source));
-    sequence = proto::get_sequence(source);
-    flags = (flags & ~0b111111) | as_flags(proto::get_type(source));
+    statistics.max_sequence = max_sequence = proto::get_sequence(source);
+    features = (features & ~LOCAL_FLAGS) | as_flags(proto::get_type(source));
     permissions = {proto::get_permissions(source), proto::get_no_permissions(source)};
     modification = {proto::get_modified_s(source), proto::get_modified_ns(source)};
     modified_by = proto::get_modified_by(source);
     if (proto::get_deleted(source)) {
-        flags |= flags_t::f_deleted;
+        features |= features_t::deleted;
     }
     if (proto::get_invalid(source)) {
-        flags |= flags_t::f_invalid;
+        features |= features_t::invalid;
     }
+    features |= features_t::cluster;
 
     version = version_t(proto::get_version(source));
-    if (flags & f_type_file) {
+    if (is_file()) {
         new (&content.file) size_full_t();
         auto declared_size = proto::get_size(source);
-        bool has_content = declared_size && (flags & f_type_file);
+        bool has_content = declared_size;
         auto block_size = proto::get_blocks_size(source);
         auto blocks_count = has_content ? block_size : 0;
         if (blocks_count) {
@@ -281,22 +294,22 @@ utils::bytes_view_t file_info_t::get_uuid() const noexcept { return {key + uuid_
 utils::bytes_view_t file_info_t::get_full_id() const noexcept { return {key, data_length}; }
 utils::bytes_view_t file_info_t::get_folder_uuid() const noexcept { return utils::bytes_view_t(key, uuid_length); }
 
-void file_info_t::set_sequence(std::int64_t value) noexcept { sequence = value; }
+void file_info_t::set_sequence(std::int64_t value) noexcept { max_sequence = value; }
 
 db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
     auto r = db::FileInfo();
     db::set_name(r, name->get_full_name());
-    db::set_sequence(r, sequence);
-    db::set_type(r, as_type(flags));
+    db::set_sequence(r, max_sequence);
+    db::set_type(r, as_type(features));
     db::set_permissions(r, permissions.value);
+    db::set_no_permissions(r, permissions.absent);
     db::set_modified_s(r, modification.seconds);
     db::set_modified_ns(r, modification.ns);
     db::set_modified_by(r, modified_by);
-    db::set_deleted(r, flags & f_deleted);
-    db::set_invalid(r, flags & f_invalid);
-    db::set_no_permissions(r, permissions.absent);
+    db::set_deleted(r, is_deleted());
+    db::set_invalid(r, is_invalid());
     db::set_version(r, version.as_proto());
-    if (flags & f_type_file) {
+    if (is_file()) {
         db::set_size(r, get_size());
         db::set_block_size(r, get_block_size());
         if (include_blocks) {
@@ -321,18 +334,18 @@ db::FileInfo file_info_t::as_db(bool include_blocks) const noexcept {
 proto::FileInfo file_info_t::as_proto(bool include_blocks) const noexcept {
     auto r = proto::FileInfo();
     proto::set_name(r, name->get_full_name());
-    proto::set_sequence(r, sequence);
-    proto::set_type(r, as_type(flags));
+    proto::set_sequence(r, max_sequence);
+    proto::set_type(r, as_type(features));
     proto::set_permissions(r, permissions.value);
+    proto::set_no_permissions(r, permissions.absent);
     proto::set_modified_s(r, modification.seconds);
     proto::set_modified_ns(r, modification.ns);
     proto::set_modified_by(r, modified_by);
-    proto::set_deleted(r, flags & f_deleted);
-    proto::set_invalid(r, flags & f_invalid);
-    proto::set_no_permissions(r, permissions.absent);
+    proto::set_deleted(r, is_deleted());
+    proto::set_invalid(r, features & features_t::invalid);
     proto::set_version(r, version.as_proto());
 
-    if (flags & f_type_file) {
+    if (is_file()) {
         proto::set_size(r, get_size());
         proto::set_block_size(r, get_block_size());
         if (include_blocks) {
@@ -343,7 +356,7 @@ proto::FileInfo file_info_t::as_proto(bool include_blocks) const noexcept {
                 proto::add_blocks(r, block->as_bep(offset));
                 offset += block->get_size();
             }
-            if (content.file.blocks.empty() && !(flags & f_deleted)) {
+            if (content.file.blocks.empty() && !(is_deleted())) {
                 proto::add_blocks(r, empty_block);
             }
         }
@@ -365,22 +378,21 @@ utils::bytes_t file_info_t::serialize(bool include_blocks) const noexcept { retu
 
 void file_info_t::mark_unreachable(bool value) noexcept {
     if (value) {
-        flags |= f_unreachable;
+        features |= features_t::unreachable;
     } else {
-        flags &= ~f_unreachable;
+        features &= ~features_t::unreachable;
     }
 }
 
 void file_info_t::mark_local(bool available) noexcept {
     if (available) {
-        flags = (flags | f_local) & ~f_unreachable;
+        features = (features | F::local) & ~F::unreachable;
     } else {
-        flags = flags & ~f_local;
-        flags = flags & ~f_available;
+        features = features & ~F::local & ~F::available;
     }
     if (available) {
         auto available = std::uint32_t{0};
-        if (flags & f_type_file) {
+        if (is_file()) {
             for (auto b_raw : content.file.blocks) {
                 auto ptr = reinterpret_cast<std::uintptr_t>(b_raw);
                 if (ptr & LOCAL_MASK) {
@@ -388,8 +400,8 @@ void file_info_t::mark_local(bool available) noexcept {
                 }
             }
         }
-        if (!(flags & f_type_file) || static_cast<std::uint32_t>(content.file.blocks.size()) == available) {
-            flags = flags | f_available;
+        if (!(is_file()) || static_cast<std::uint32_t>(content.file.blocks.size()) == available) {
+            features |= F::available;
         }
     }
 }
@@ -397,14 +409,15 @@ void file_info_t::mark_local(bool available) noexcept {
 void file_info_t::recheck(const folder_info_t &folder_info) noexcept {
     auto self = folder_info.get_device();
     auto folder = folder_info.get_folder();
-    for (auto it : folder->get_folder_infos()) {
-        auto fi = it.item.get();
-        auto peer = fi->get_device();
+    auto entity = get_entity();
+    for (auto &p : folder->get_presences()) {
+        auto peer = const_cast<model::device_t *>(p->get_device());
         if (peer != self) {
             auto fit = peer->get_iterator();
             if (fit) {
-                auto peer_file = fi->get_file_infos().by_name(name->get_full_name());
+                auto peer_file = static_cast<file_info_t *>(entity->get_presence(peer));
                 if (peer_file) {
+                    auto fi = folder->get_folder_info(*peer);
                     fit->recheck(*fi, *peer_file);
                 }
             }
@@ -425,7 +438,7 @@ void file_info_t::mark_local_available(size_t block_index) noexcept {
     auto block_mangled = reinterpret_cast<block_info_t *>(ptr);
     blocks[block_index] = block_mangled;
 
-    if (!(flags & f_available)) {
+    if (!(features & features_t::available)) {
         auto available = std::uint32_t{0};
         for (auto b_raw : blocks) {
             auto ptr = reinterpret_cast<std::uintptr_t>(b_raw);
@@ -434,7 +447,7 @@ void file_info_t::mark_local_available(size_t block_index) noexcept {
             }
         }
         if (available == static_cast<std::uint32_t>(blocks.size())) {
-            flags = flags | f_available;
+            features |= features_t::available;
         }
     }
 }
@@ -447,7 +460,7 @@ bool file_info_t::is_locally_available(size_t block_index) const noexcept {
 }
 
 bool file_info_t::is_locally_available() const noexcept {
-    auto r = !(flags & f_type_file) || ((flags & f_available) || content.file.blocks.empty());
+    auto r = !(is_file()) || ((features & features_t::available) || content.file.blocks.empty());
     return r;
 };
 
@@ -456,15 +469,15 @@ auto file_info_t::get_path(const folder_info_t &folder_info, const utils::alloca
     return folder_info.get_folder()->get_path().get_view(allocator) / *name;
 }
 
-void file_info_t::synchronizing_unlock() noexcept { flags = flags & ~flags_t::f_synchronizing; }
+void file_info_t::synchronizing_unlock() noexcept { features = features & ~features_t::synchronizing; }
 
-void file_info_t::synchronizing_lock() noexcept { flags |= flags_t::f_synchronizing; }
+void file_info_t::synchronizing_lock() noexcept { features |= features_t::synchronizing; }
 
-bool file_info_t::is_synchronizing() const noexcept { return flags & flags_t::f_synchronizing; }
+bool file_info_t::is_synchronizing() const noexcept { return features & features_t::synchronizing; }
 
 void file_info_t::assign_block(model::block_info_t *block, size_t index) noexcept {
     auto &blocks = content.file.blocks;
-    assert(flags & f_type_file);
+    assert(is_file());
     assert(index < blocks.size() && "blocks should be reserve enough space");
     assert(!blocks[index]);
     blocks[index] = block;
@@ -473,18 +486,18 @@ void file_info_t::assign_block(model::block_info_t *block, size_t index) noexcep
 }
 
 void file_info_t::remove_blocks() noexcept {
-    if (flags & f_type_file) {
+    if (is_file()) {
         for (auto b_raw : content.file.blocks) {
             auto ptr = reinterpret_cast<std::uintptr_t>(b_raw);
             auto block = reinterpret_cast<block_info_t *>(ptr & PTR_MASK);
             remove_block(block);
         }
-        flags = flags & ~f_available;
+        features = features & ~features_t::available;
     }
 }
 
 void file_info_t::remove_block(block_info_t *block) noexcept {
-    assert(flags & f_type_file);
+    assert(is_file());
     if (!block) {
         return;
     }
@@ -497,7 +510,7 @@ void file_info_t::remove_block(block_info_t *block) noexcept {
 
 std::int64_t file_info_t::get_size() const noexcept {
     auto r = std::int64_t{0};
-    if (flags & f_type_file) {
+    if (is_file()) {
         if (!is_deleted() && !is_invalid()) {
             auto &blocks = content.file.blocks;
             auto blocks_count = blocks.size();
@@ -519,7 +532,7 @@ std::int64_t file_info_t::get_size() const noexcept {
 std::size_t file_info_t::expected_meta_size() const noexcept {
     auto r = name->get_full_name().size() + 1 + 8 + 4 + 8 + 4 + 8 + 3 + 8 + 4;
     r += version.counters_size() * 16;
-    if (flags & f_type_file) {
+    if (is_file()) {
         r += content.file.blocks.size() * (8 + 4 + 4 + 32);
     } else {
         r += content.non_file.symlink_target.size();
@@ -532,10 +545,10 @@ utils::permissions_t file_info_t::get_permissions() const noexcept { return perm
 void file_info_t::update(const file_info_t &other) noexcept {
     using hashes_t = std::set<utils::bytes_view_t, utils::bytes_comparator_t>;
 
-    auto prev_symlink = flags & f_type_link;
-    auto new_symlink = other.flags & f_type_link;
-    auto prev_file = flags & f_type_file;
-    auto new_file = other.flags & f_type_file;
+    auto prev_symlink = features & features_t::symblink;
+    auto new_symlink = other.features & features_t::symblink;
+    auto prev_file = features & features_t::file;
+    auto new_file = other.features & features_t::file;
 
     assert(this->name == other.name);
     assert(this->name->get_full_name() == other.name->get_full_name());
@@ -545,7 +558,7 @@ void file_info_t::update(const file_info_t &other) noexcept {
     modification = other.modification;
     modified_by = other.modified_by;
     version = other.version;
-    sequence = other.sequence;
+    max_sequence = other.max_sequence;
     if (prev_symlink && new_symlink) {
         content.non_file.symlink_target = other.content.non_file.symlink_target;
     }
@@ -596,14 +609,140 @@ void file_info_t::update(const file_info_t &other) noexcept {
                 auto ptr = reinterpret_cast<std::uintptr_t>(b_raw);
                 auto block = reinterpret_cast<block_info_t *>(ptr & PTR_MASK);
                 assign_block(block, i);
-                auto already_local = ptr & LOCAL_MASK;
                 if (local_block_hashes.contains(block->get_hash())) {
                     mark_local_available(i);
                 }
             }
         }
     }
-    flags = (other.flags & 0b111111) | (flags & ~0b111111); // local flags are preserved
+    features = (other.features & ~LOCAL_FLAGS) | (features & LOCAL_FLAGS);
+}
+
+void file_info_t::commit(void *custom) noexcept {
+    auto buffer = std::array<std::byte, 512>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    assert(entity);
+
+    auto reported_sz = std::int64_t{0};
+    auto reported_entity_sz = std::int64_t{0};
+    auto reported_available = std::int32_t{statistics.own_available_flag ? 1 : 0};
+    auto reported_cluster_entities = ::int32_t{statistics.own_cluster_flag ? 1 : 0};
+    if (features & F::file) {
+        reported_sz = statistics.size;
+        reported_entity_sz = entity->statistics.size;
+    }
+    assert(reported_available < 2);
+    assert(reported_available >= 0);
+    auto sz = get_size();
+    auto sz_diff = sz - reported_sz;
+
+    auto new_entity = entity->statistics.entities == 0;
+    auto new_presence = statistics.entities == 0;
+
+    auto entity_best = (file_info_t *)(this);
+    auto prev_devices = std::uint64_t{0};
+    auto prev_best = entity->get_best();
+
+    // pass 1: find best
+    auto &presences = entity->get_presences();
+    for (auto &p : presences) {
+        if (p != this) {
+            auto candidate = static_cast<file_info_t *>(p.get());
+            auto r = model::compare(*entity_best, *candidate, utils::default_comparator);
+            if (r < 0) {
+                entity_best = candidate;
+            }
+        }
+    }
+
+    auto &best_version = entity_best->get_version();
+    auto entity_diff = std::int64_t{0};
+    auto local_best = best_version.identical_to(version);
+    //  pass 2: dec previously best
+    auto outdated = entity_t::changed_devices_t(allocator);
+    if (statistics.own_outdated_flag && statistics.own_cluster_flag) {
+        outdated.push_back(device);
+    }
+    if (prev_best && !best_version.identical_to(prev_best->get_version())) {
+        entity_diff = sz - prev_best->get_size();
+        for (auto &p : presences) {
+            auto device = p->get_device();
+            auto f = static_cast<file_info_t *>(p.get());
+            if (!f->get_version().identical_to(best_version)) {
+                outdated.push_back(f->get_device());
+            }
+        }
+    }
+
+    auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - reported_entity_sz : 0;
+    auto availability = (is_locally_available() && is_local() ? 1 : 0);
+    auto availability_diff = availability - reported_available;
+    auto delta = file_diff_t{.entity_diff = entity_sz_diff,
+                             .presence_diff = sz_diff,
+                             .max_sequence = max_sequence,
+                             .best_presence = entity_best,
+                             .entity_new = new_entity,
+                             .presence_new = new_presence,
+                             .entity_new_best = local_best,
+                             .availability = availability_diff};
+
+    auto updated = entity_t::changed_devices_t(allocator);
+    updated.push_back(device);
+    entity->push_stats(delta, *this, outdated, updated, custom);
+    statistics.own_outdated_flag = 1;
+    statistics.own_available_flag = availability;
+}
+
+void file_info_t::commit_removal() noexcept {
+    auto buffer = std::array<std::byte, 512>();
+    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+    assert(entity);
+
+    auto sz = get_size();
+    auto new_best = (file_info_t *)(nullptr);
+    auto &presences = entity->get_presences();
+    for (auto &p : presences) {
+        if (p != this) {
+            auto candidate = static_cast<file_info_t *>(p.get());
+            if (!new_best) {
+                new_best = candidate;
+            } else {
+                auto r = model::compare(*new_best, *candidate, utils::default_comparator);
+                if (r < 0) {
+                    new_best = candidate;
+                }
+            }
+        }
+    }
+
+    auto outdated = entity_t::changed_devices_t(allocator);
+    outdated.push_back(device);
+    auto updated = entity_t::changed_devices_t(allocator);
+    auto best_changed = new_best && entity->is_best(*this) && !new_best->get_version().identical_to(version);
+    if (best_changed) {
+        for (auto &p : presences) {
+            if (p != this) {
+                auto device = p->get_device();
+                auto f = static_cast<file_info_t *>(p.get());
+                if (f->get_version().identical_to(new_best->get_version())) {
+                    updated.push_back(f->get_device());
+                }
+            }
+        }
+    }
+
+    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_entities;
+    auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() - sz : 0,
+                             .presence_diff = -sz,
+                             .max_sequence = max_sequence,
+                             .best_presence = new_best,
+                             .entity_new = false,
+                             .presence_new = false,
+                             .entity_new_best = true,
+                             .availability = availability};
+    entity->push_stats(delta, *this, outdated, updated, nullptr);
 }
 
 utils::poly_path_view_t file_info_t::make_conflicting_name(const utils::allocator_t &allocator) const noexcept {
@@ -624,8 +763,7 @@ utils::poly_path_view_t file_info_t::make_conflicting_name(const utils::allocato
                    ymd.month.as_number(), ymd.day.as_number(), time.hours(), time.minutes(), time.seconds(),
                    device_short, ext);
     auto parent = utils::make_native_view(name->get_parent_name(), allocator);
-    auto full_name = parent / utils::make_native_view(conflicted_name, allocator);
-    return full_name;
+    return parent / utils::make_native_view(conflicted_name, allocator);
 }
 
 auto file_info_t::guard(const model::folder_info_t &folder_info) noexcept -> guard_t {
@@ -661,11 +799,9 @@ bool file_info_t::identical_by_content_to(const proto::FileInfo &file,
     if (sz != file_size) {
         return false;
     }
-
     auto ts = utils::timestamp_t{proto::get_modified_s(file), proto::get_modified_ns(file)};
-    auto main_meta_eq = proto::get_type(file) == as_type(flags) && comparator.equal(modification, ts) &&
+    auto main_meta_eq = proto::get_type(file) == as_type(features) && comparator.equal(modification, ts) &&
                         proto::get_deleted(file) == is_deleted() && proto::get_invalid(file) == is_invalid();
-
     if (!main_meta_eq) {
         return false;
     }
@@ -684,78 +820,6 @@ bool file_info_t::identical_by_content_to(const proto::FileInfo &file,
         }
     }
     return true;
-}
-
-void file_info_t::set_augmentation(augmentation_t &value) noexcept { extension = &value; }
-
-void file_info_t::set_augmentation(augmentation_ptr_t value) noexcept { extension = std::move(value); }
-
-augmentation_ptr_t &file_info_t::get_augmentation() noexcept { return extension; }
-
-void file_info_t::notify_update() noexcept {
-    if (extension) {
-        extension->on_update();
-    }
-}
-
-bool file_infos_map_t::put(const model::file_info_ptr_t &item, bool replace) noexcept {
-    bool result = false;
-    auto prev = file_info_ptr_t();
-    {
-        auto &proj = parent_t::template get<0>();
-        auto [it, inserted] = proj.emplace(item);
-        if (!inserted && replace) {
-            prev = *it;
-            proj.replace(it, item);
-            inserted = true;
-        }
-        result = inserted;
-    }
-    {
-        auto &proj = parent_t::template get<1>();
-        auto [it, inserted] = proj.emplace(item);
-        if (!inserted && replace) {
-            proj.replace(it, item);
-            inserted = true;
-        }
-        result = inserted;
-    }
-    {
-        auto &proj = parent_t::template get<1>();
-        auto [it, inserted] = proj.emplace(item);
-        if (!inserted && replace) {
-            proj.replace(it, item);
-            inserted = true;
-        }
-        result = inserted;
-    }
-    return result;
-}
-
-void file_infos_map_t::remove(const model::file_info_ptr_t &item) noexcept {
-    parent_t::template get<0>().erase(file_details::get_name(item));
-    parent_t::template get<1>().erase(item->get_sequence());
-}
-
-file_info_ptr_t file_infos_map_t::by_name(std::string_view name) const noexcept {
-    auto &proj = parent_t::template get<0>();
-    auto it = proj.find(name);
-    return it != proj.end() ? *it : file_info_ptr_t();
-}
-
-file_info_ptr_t file_infos_map_t::by_sequence(std::int64_t sequence) const noexcept {
-    auto &proj = parent_t::template get<1>();
-    auto it = proj.find(sequence);
-    return it != proj.end() ? *it : file_info_ptr_t();
-}
-
-auto file_infos_map_t::sequence_projection() noexcept -> seq_projection_t & { return parent_t::template get<1>(); }
-
-auto file_infos_map_t::range(std::int64_t lower, std::int64_t upper) noexcept -> range_t {
-    auto &proj = sequence_projection();
-    auto begin = proj.lower_bound(lower);
-    auto end = proj.upper_bound(upper);
-    return std::make_pair(begin, end);
 }
 
 } // namespace syncspirit::model
