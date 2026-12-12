@@ -50,12 +50,12 @@ All front-ends share the same configuration and database when running on same ho
 
 - [x] realtime file changes watching (inotify/kqueue/ReadReadDirectoryChangesW)
 
+- [x] ignoring pattern files
+
 
 # missing features
 
 This list is probably incomplete. Here are the most important changes:
-
-- [ ] ignoring pattern files
 
 - [ ] [QUIC transport](https://en.wikipedia.org/wiki/QUIC)
 
@@ -103,6 +103,7 @@ after the core completion.
  - [core, bugfix] allow to use FAT filesystems on non-windows platform
  - [fltk, bugfix, macos] more correct app quit interception
  - [fltk, ux] select tree node upon focus change via keyboard
+ - [fltk, win32] use fallback symbols which are n/a for XP
 
 ## 0.4.8 (18-Nov-2026)
  - [core, bugfix] requeue downloading of postponed files with duplicate blocks
