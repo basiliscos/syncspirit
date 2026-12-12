@@ -54,9 +54,6 @@ file_info_t *folder_info_iterator_t::next() noexcept {
             if (seen_sequence < seq) {
                 seen_sequence = seq;
             }
-            if (seq > seen_sequence) {
-                seen_sequence = seq;
-            }
             return file;
         }
         min_sequence = seen_sequence + 1;
@@ -75,20 +72,28 @@ file_info_t *folder_info_iterator_t::next() noexcept {
 file_info_t *folder_info_iterator_t::advance() noexcept {
     if (current) {
         auto children = &current->get_children();
-        if (children->size() > 0) {
-            current = children->front();
+        auto children_sz = children->size();
+        auto child_idx = std::size_t{0};
+    REDO_OUTER:
+        if (child_idx < children_sz) {
+            current = (*children)[child_idx++];
         } else if (current->parent) {
-        REDO:
+        REDO_INNER:
             if (auto sibling = next_sibling(current); sibling) {
                 current = sibling;
             } else {
                 current = current->parent;
                 if (current) {
-                    goto REDO;
+                    goto REDO_INNER;
                 }
             }
         } else {
             current = nullptr;
+        }
+        if (current) {
+            if (current->get_stats().max_sequence < min_sequence) {
+                goto REDO_OUTER;
+            }
         }
     }
     if (current) {
