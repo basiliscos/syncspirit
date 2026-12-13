@@ -51,12 +51,8 @@ local_update_t::local_update_t(const cluster_t &cluster, sequencer_t &sequencer,
 
 auto local_update_t::get_original(const model::folder_t &folder, const model::folder_info_t &local_folder,
                                   const proto::FileInfo &local_file) const noexcept -> model::file_info_ptr_t {
-    auto buffer = std::array<std::byte, 1024 * 32>();
-    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
-    auto allocator = std::pmr::polymorphic_allocator<std::string>(&pool);
     auto r = model::file_info_ptr_t();
     auto name = proto::get_name(local_file);
-    auto path = utils::make_generic_view(name, allocator);
     auto local_deleted = proto::get_deleted(local_file);
     auto local_invalid = proto::get_invalid(local_file);
     auto local_perms = utils::permissions_t{proto::get_permissions(local_file), proto::get_no_permissions(local_file)};
@@ -68,7 +64,7 @@ auto local_update_t::get_original(const model::folder_t &folder, const model::fo
         auto fi = static_cast<model::folder_info_t *>(p.get());
         auto peer_file = model::file_info_ptr_t();
         if (fi->get_device() != local_folder.get_device()) {
-            auto candidate = fi->get_by_path(path);
+            auto candidate = fi->get_by_path(name);
             if (candidate) {
                 if (candidate->get_size() == local_size) {
                     bool matches = local_type == candidate->get_type() && local_deleted == candidate->is_deleted() &&
