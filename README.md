@@ -52,7 +52,6 @@ All front-ends share the same configuration and database when running on same ho
 
 - [x] ignoring pattern files
 
-
 # missing features
 
 This list is probably incomplete. Here are the most important changes:
@@ -60,6 +59,27 @@ This list is probably incomplete. Here are the most important changes:
 - [ ] [QUIC transport](https://en.wikipedia.org/wiki/QUIC)
 
 - [ ] [untrusted devices encryption](https://docs.syncthing.net/specs/untrusted.html)
+
+# differences from syncthing
+
+- ☑ it is interoperable with syncthing at the protocol level (BEP)
+- ☑ much faster downloading speed (up to 14 times in my own measurement, localhost,
+linux sources folder tree, ~94k files, 1.4Gb) for large amounts of files; for
+large files there is  no difference as the network bandwidth is limiting factor
+- ☑ support of a different set of platforms, namely legacy platforms, starting from
+windows xp (syncthing v1.24+ requires windows 10+)
+- ☑ native desktop application, not web-app frontend as in syncthing (can be
+enhanced with third-party native wrappers)
+- ☐ no fsync after writing: on power loss, recently synced files may be incomplete
+- ☐ no commercial support
+- ☐ no Android/iOS ports
+- ☐ no QUIC transport
+- ☐ no untrusted device encryption
+- ☐ no file versioning
+- ☐ no web UI and related features like LDAP authentication
+- ☐ no prometheus-like metrics
+- ☐ no bandwidth limits
+- ☐ no REST API
 
 # design and ideas
 
@@ -181,7 +201,7 @@ control thread
  - [core, fltk] support merged cluster folder model
  - [core] possibility to import directories outside of syncthing, including
          partial import, see [faq](faq.md)
- - [core] performance improvents, upto 5 times on a smaller files
+ - [core] performance improvents, up to 5 times on a smaller files
  - [core] fix compatibility with global discovery [v3 protocol](https://docs.syncthing.net/specs/globaldisco-v3.html)
  - [core] support `folder_type` folder setting (send only, receive only, send & receive)
  - [core] support `pull_older` folder setting (alphabetic, by size, by modification date)
