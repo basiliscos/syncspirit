@@ -302,12 +302,12 @@ bool path_eq_t::operator()(const path_ptr_t &lhs, std::string_view rhs) const {
     return lhs->get_full_name() == rhs;
 }
 
-I::iterator_t() noexcept : component{-1}, path{nullptr} {}
+I::iterator_t() noexcept : path{nullptr}, component{-1} {}
 
 I::iterator_t(const path_base_t *path_, std::int32_t component_) noexcept {
     if (path_->data) {
         assert(component_ >= 0);
-        assert(component_ <= path_->components);
+        assert(component_ <= static_cast<std::int32_t>(path_->components));
         component = component_;
         path = path_;
     } else {
@@ -343,7 +343,8 @@ auto I::operator*() const noexcept -> reference {
         for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(component); ++i) {
             data_ptr += *piece_ptr++;
         }
-        auto end_ptr = component < path->components ? (data_ptr + *piece_ptr - 1) : begin_ptr + sz;
+        auto end_ptr =
+            static_cast<std::uint32_t>(component) < path->components ? (data_ptr + *piece_ptr - 1) : begin_ptr + sz;
         return std::string_view(data_ptr, end_ptr);
     }
     return {};

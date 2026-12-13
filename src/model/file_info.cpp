@@ -667,7 +667,6 @@ void file_info_t::commit(void *custom) noexcept {
     if (prev_best && !best_version.identical_to(prev_best->get_version())) {
         entity_diff = sz - prev_best->get_size();
         for (auto &p : presences) {
-            auto device = p->get_device();
             auto f = static_cast<file_info_t *>(p.get());
             if (!f->get_version().identical_to(best_version)) {
                 outdated.push_back(f->get_device());

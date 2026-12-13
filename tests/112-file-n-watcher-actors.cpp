@@ -155,7 +155,7 @@ struct fixture_t {
         sup->route<fs::payload::io_commands_t>(fs_addr, sup->get_address(), std::move(cmds));
     }
 
-    virtual void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept {}
+    virtual void main(const utils::poly_path_view_t &, const utils::allocator_t &) noexcept {}
 
     r::pt::time_duration timeout = r::pt::millisec{10};
     r::pt::time_duration retension_timeout = r::pt::millisec{150};
@@ -194,7 +194,6 @@ void test_with_mediator() {
 
         void append_block(const utils::poly_path_view_t &root_path) {
             auto path = root_path / L"файл";
-            std::int64_t modified = 1641828421;
             auto bytes = as_owned_bytes("12345");
 
             auto context = fs::payload::extendended_context_prt_t{};
@@ -221,7 +220,7 @@ void test_with_mediator() {
             sup->do_process();
         }
 
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &) noexcept override {
             SECTION("create a dir") {
                 make_dir(root_path);
                 sup->do_process();

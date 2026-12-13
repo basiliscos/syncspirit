@@ -46,8 +46,8 @@ struct file_actor_t::process_context_t : fs_proxy_t {
 
 file_actor_t::file_actor_t(config_t &cfg)
     : r::actor_base_t{cfg}, flush_logs{cfg.flush_logs}, concurrent_hashes{cfg.concurrent_hashes},
-      retension{cfg.change_retension}, updates_mediator{cfg.updates_mediator}, scan_dir_callback(cfg.scan_dir_callback),
-      watched_folders(cfg.watched_folders) {
+      retension{cfg.change_retension}, updates_mediator{cfg.updates_mediator}, watched_folders(cfg.watched_folders),
+      scan_dir_callback(cfg.scan_dir_callback) {
     assert(updates_mediator);
     assert(watched_folders);
     if (!retension.is_positive()) {

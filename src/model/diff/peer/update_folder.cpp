@@ -174,7 +174,6 @@ static auto instantiate(cluster_t &cluster, sequencer_t &sequencer, const device
     using skipped_file_indices_t = std::pmr::set<size_t>;
     using string_t = std::pmr::string;
     using string_views_t = std::pmr::unordered_set<std::string_view>;
-    using strings_t = std::pmr::unordered_set<string_t, utils::string_hash_t>;
     using unique_blocks_t = std::pmr::unordered_set<string_t>;
     auto buffer = std::array<std::byte, 10 * 1024>();
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
@@ -314,7 +313,6 @@ static auto instantiate(cluster_t &cluster, sequencer_t &sequencer, const device
         orphans_container.reserve(2);
         orphans_container.push_back(&orphaned_files.container);
         orphans_container.push_back(&fi->get_orphaned_files().container);
-        auto &c = orphaned_files.container;
         for (auto c : orphans_container) {
             for (auto it = c->begin(); it != c->end();) {
                 auto &[parent_path, children] = *it;

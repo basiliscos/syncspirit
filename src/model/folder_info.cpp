@@ -169,7 +169,6 @@ bool folder_info_t::is_unique(file_info_t &file) const noexcept {
         auto f = file.get_features();
         if (!(f & F::deleted)) {
             if (file.parent && file.parent->entity) {
-                auto e = file.parent->entity;
                 auto name = file.get_name()->get_filename();
                 for (auto c : file.parent->get_children()) {
                     if (c != this && !(c->features & F::deleted)) {

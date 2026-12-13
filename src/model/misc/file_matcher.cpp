@@ -59,7 +59,6 @@ auto file_matcher_t::compile() noexcept -> compile_error_t {
     }
     if (mode != file_match_t::off) {
         int err_num = 0;
-        PCRE2_SIZE err_offset = 0;
         auto opts = PCRE2_UTF | PCRE2_UCP;
         if (ignore_case) {
             opts |= PCRE2_CASELESS;

@@ -118,7 +118,6 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
     while (e) {
         e->statistics.apply(diff);
         assert(e->statistics.size >= 0);
-        auto &presences = e->get_presences();
         for (auto device : outdated) {
             auto c = e->get_presence(device);
             c->statistics.cluster_entities--;

@@ -121,7 +121,6 @@ cluster_update_t::cluster_update_t(const utils::path_t &default_path, const clus
         LOG_DEBUG(log, "cluster_update_t, adding pending folder {}({}) non-shared with '{}'", label, folder_id,
                   device_short);
 
-        auto ro = proto::get_read_only(f);
         db::PendingFolder db;
         auto &db_fi = db::get_folder_info(db);
         auto &db_f = db::get_folder(db);

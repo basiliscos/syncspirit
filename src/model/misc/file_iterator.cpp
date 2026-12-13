@@ -9,8 +9,7 @@
 using namespace syncspirit::model;
 
 file_iterator_t::file_iterator_t(cluster_t &cluster_, const device_ptr_t &peer_) noexcept
-    : cluster{cluster_}, peer{peer_.get()}, folder_index{0} {
-
+    : folder_index{0}, cluster{cluster_}, peer{peer_.get()} {
     for (auto &it : cluster.get_folders()) {
         auto &folder = *it.item;
         check(folder.is_shared_with(*peer), folder);

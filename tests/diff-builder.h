@@ -57,6 +57,7 @@ struct SYNCSPIRIT_TEST_API index_maker_t {
 
 struct SYNCSPIRIT_TEST_API diff_builder_t : protected model::diff::apply_controller_t {
     using blocks_t = std::vector<proto::BlockInfo>;
+    using apply_controller_t::apply;
 
     diff_builder_t(model::cluster_t &, r::address_ptr_t receiver = {}, model::sequencer_ptr_t sequencer = {}) noexcept;
     ~diff_builder_t();

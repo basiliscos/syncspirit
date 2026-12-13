@@ -228,7 +228,8 @@ template <> struct base_impl_t<ssl_socket_t> {
                     auto depth = X509_STORE_CTX_get_error_depth(native);
                     auto ec = X509_STORE_CTX_get_error(native);
                     auto error = X509_verify_cert_error_string(ec);
-                    log->warn("peer (sn: {}, issuer: {}) verification failed ({}): {}", subject, issuer, ec, error);
+                    log->warn("peer (sn: {}, issuer: {}) verification({}) failed ({}): {}", subject, issuer, depth, ec,
+                              error);
                 }
 
                 return preverified;

@@ -17,7 +17,7 @@ namespace be = boost::endian;
 
 namespace syncspirit::proto {
 
-static const constexpr std::size_t compression_threshold = 128;
+static const constexpr int compression_threshold = 128;
 
 utils::bytes_t make_hello_message(std::string_view device_name) noexcept {
     proto::Hello msg;
@@ -210,8 +210,6 @@ outcome::result<message::wrapped_message_t> parse_bep(utils::bytes_view_t buff) 
             *dst++ = *ptr++;
             *dst++ = *ptr++;
             be::big_to_native_inplace(uncompr_sz);
-
-            auto msg_buff = utils::bytes_view_t();
 
             auto block_sz = message_sz - sizeof(std::uint32_t);
             std::vector<char> uncompressed;
