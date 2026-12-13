@@ -39,23 +39,22 @@ generate_export_header(syncspirit_test_lib
     EXPORT_FILE_NAME include/syncspirit-test-export.h
 )
 
+add_custom_target(test_all)
+
 function(create_test source)
     cmake_path(REMOVE_EXTENSION source LAST_ONLY OUTPUT_VARIABLE target)
-
     add_executable(${target} ${source} $<$<PLATFORM_ID:Windows>:win32-resource.rc>)
     target_link_libraries(${target} syncspirit_test_lib)
     add_test(
         NAME "${target}-test"
         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE_NAME:${target}>
     )
+    add_dependencies(test_all ${target})
 endfunction()
 
 add_custom_command(TARGET syncspirit_test_lib PRE_BUILD
                    COMMAND ${CMAKE_COMMAND} -E copy_directory
                    ${CMAKE_SOURCE_DIR}/tests/data ${CMAKE_BINARY_DIR}/data)
-
-# add_executable(ssl ssl.cpp)
-# target_link_libraries(ssl PUBLIC OpenSSL::SSL Boost::system)
 
 create_test(009-uri.cpp)
 create_test(010-upnp-support.cpp)

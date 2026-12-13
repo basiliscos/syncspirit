@@ -42,7 +42,7 @@ void stack_ctx_t::mark_unreachable(std::string_view name, std::string_view folde
         if (peer_folder) {
             auto peer_file = peer_folder->get_by_path(name);
             if (peer_file && !peer_file->is_unreachable()) {
-                LOG_DEBUG(peer_ctx.log, "marking '{}' marking unreachable", *peer_file);
+                LOG_DEBUG(peer_ctx.log, "marking '{}' unreachable", *peer_file);
                 peer_file->mark_unreachable(true);
                 push_back(new model::diff::modify::mark_reachable_t(*peer_file, *peer_folder, false));
             }
@@ -644,6 +644,13 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                                 resumed_files.insert(peer_file);
                                 auto guard = peer_file->guard(*peer_folder);
                                 synchronizing_files[peer_file->get_full_id()] = std::move(guard);
+
+                                auto bi = model::block_iterator_ptr_t();
+                                bi = new model::blocks_iterator_t(*peer_file, *peer_folder);
+                                if (*bi) {
+                                    block_iterator = bi;
+                                    pull_next(stack_ctx);
+                                }
                             }
                         }
                     }
@@ -957,8 +964,8 @@ void peer_context_t::on(const hasher::message::digest_t &res, stack_context_t &s
     bool try_next = false;
     auto &result = res.payload.result;
     if (stack_ctx.get_state() != rotor::state_t::OPERATIONAL) {
-        LOG_DEBUG(log, "on_validation, non-operational, ingoring block from '{}'", file_name);
-        do_release_block = true;
+        auto index = file_block->block_index();
+        LOG_DEBUG(log, "on_validation, non-operational, ignoring block #{} of '{}'", index, file_name);
     } else if (!file) {
         LOG_DEBUG(log, "on_validation, file '{}' is not longer available in '{}'", file_name, folder_id);
         do_release_block = true;

@@ -1477,6 +1477,7 @@ void test_download_from_scratch() {
 void test_download_resuming() {
     struct F : fixture_t {
         using fixture_t::fixture_t;
+
         void main(diff_builder_t &) noexcept override {
             sup->do_process();
 
@@ -1540,7 +1541,6 @@ void test_download_resuming() {
             peer_actor->forward(index);
             peer_actor->push_response(data_1, 0);
             sup->do_process();
-
             target->do_shutdown();
             sup->do_process();
 
@@ -1562,7 +1562,7 @@ void test_download_resuming() {
 
                 SECTION("reconnect & download 2nd & 3rd blocks") {
                     peer_actor->push_response(data_2, 1);
-                    peer_actor->push_response(data_3, 2);
+                    peer_actor->push_response(data_3, 0);
                 }
 
                 SECTION("mark peer block locally available => just flush unfinished") {
@@ -1587,6 +1587,122 @@ void test_download_resuming() {
             CHECK(f->is_locally_available());
             CHECK(peer_context->request_pool == 1024);
         }
+    };
+    F(false, 10, false).run();
+}
+
+void test_download_resuming_2() {
+    struct F : fixture_t {
+        using fixture_t::fixture_t;
+
+        r::intrusive_ptr_t<mock_supervisor_t> create_supervisor() override {
+            return ctx.create_supervisor<mock_supervisor_t>().timeout(timeout).create_registry().finish();
+        }
+
+        void create_hasher() noexcept override {
+            hasher = sup->create_actor<managed_hasher_t>().index(1).auto_reply(false).timeout(timeout).finish().get();
+        }
+
+        void main(diff_builder_t &) noexcept override {
+            sup->do_process();
+
+            auto builder = diff_builder_t(*cluster);
+            auto sha256 = peer_device->device_id().get_sha256();
+
+            auto cc = proto::ClusterConfig{};
+            auto &folder = proto::add_folders(cc);
+            proto::set_id(folder, folder_1->get_id());
+            auto &d_peer = proto::add_devices(folder);
+            proto::set_id(d_peer, peer_device->device_id().get_sha256());
+            proto::set_max_sequence(d_peer, 15);
+            proto::set_index_id(d_peer, 0x12345);
+
+            peer_actor->forward(cc);
+            sup->do_process();
+
+            builder.share_folder(sha256, folder_1->get_id()).apply(*sup);
+            auto folder_peer = folder_1->get_folder_info(*peer_device);
+            REQUIRE(folder_peer->get_index() == proto::get_index_id(d_peer));
+
+            auto index = proto::Index{};
+            proto::set_folder(index, folder_1->get_id());
+
+            auto file_name = std::string_view("some-file");
+            auto path = utils::path_t::make_generic(file_name);
+            auto &file = proto::add_files(index);
+            proto::set_name(file, file_name);
+            proto::set_type(file, proto::FileInfoType::FILE);
+            proto::set_sequence(file, 154);
+            proto::set_block_size(file, 5);
+            proto::set_size(file, 15);
+
+            auto &v = proto::get_version(file);
+            auto &counter = proto::add_counters(v);
+            proto::set_id(counter, 1);
+
+            auto data_1 = as_owned_bytes("12345");
+            auto data_1_hash = utils::sha256_digest(data_1).value();
+
+            auto data_2 = as_owned_bytes("67890");
+            auto data_2_hash = utils::sha256_digest(data_2).value();
+
+            auto data_3 = as_owned_bytes("abcde");
+            auto data_3_hash = utils::sha256_digest(data_3).value();
+
+            auto &b1 = proto::add_blocks(file);
+            proto::set_hash(b1, data_1_hash);
+            proto::set_size(b1, 5);
+
+            auto &b2 = proto::add_blocks(file);
+            proto::set_hash(b2, data_2_hash);
+            proto::set_size(b2, 5);
+            proto::set_offset(b2, 5);
+
+            auto &b3 = proto::add_blocks(file);
+            proto::set_hash(b3, data_3_hash);
+            proto::set_size(b3, 5);
+            proto::set_offset(b3, 10);
+
+            auto mock_sup = static_cast<mock_supervisor_t *>(sup.get());
+            peer_actor->forward(index);
+            peer_actor->push_response(data_1, 0);
+            peer_actor->push_response(data_2, 1);
+            mock_sup->intercept_io(0);
+            sup->do_process();
+            hasher->process_next_request();
+            sup->do_process();
+
+            target->do_shutdown();
+            sup->do_process();
+            hasher->process_next_request();
+            sup->do_process();
+
+            mock_sup->resume_io(4);
+            sup->do_process();
+
+            hasher->set_auto_reply();
+            REQUIRE(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == r::state_t::SHUT_DOWN);
+            start_target();
+            peer_actor->forward(cc);
+            peer_actor->push_response(data_3, 2);
+            peer_actor->push_response(data_2, 1);
+            sup->do_process();
+            peer_actor->process_block_requests();
+            sup->do_process();
+
+            auto folder_my = folder_1->get_folder_info(*my_device);
+            CHECK(folder_my->get_max_sequence() == 1ul);
+            CHECK(!folder_my->get_folder()->is_synchronizing());
+
+            auto f = folder_my->get_by_path(path);
+            REQUIRE(f);
+            CHECK(f->get_size() == 15);
+            CHECK(f->iterate_blocks().get_total() == 3);
+            CHECK(f->is_locally_available());
+            CHECK(peer_context->request_pool == 1024);
+        }
+
+        managed_hasher_t *hasher;
     };
     F(false, 10, false).run();
 }
@@ -2843,6 +2959,7 @@ int _init() {
     REGISTER_TEST_CASE(test_downloading_errors, "test_downloading_errors", "[net]");
     REGISTER_TEST_CASE(test_download_from_scratch, "test_download_from_scratch", "[net]");
     REGISTER_TEST_CASE(test_download_resuming, "test_download_resuming", "[net]");
+    REGISTER_TEST_CASE(test_download_resuming_2, "test_download_resuming_2", "[net]");
     REGISTER_TEST_CASE(test_download_duplicates, "test_download_duplicates", "[net]");
     REGISTER_TEST_CASE(test_uniqueness, "test_uniqueness", "[net]");
     REGISTER_TEST_CASE(test_initiate_my_sharing, "test_initiate_my_sharing", "[net]");
