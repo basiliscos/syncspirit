@@ -494,7 +494,6 @@ void controller_actor_t::on_message(proto::ClusterConfig &message, stack_context
 }
 
 void controller_actor_t::on_message(proto::Index &msg, stack_context_t &ctx) noexcept {
-    LOG_DEBUG(log, "on_message (Index)");
     auto diff_opt = model::diff::peer::update_folder_t::create(*cluster, *sequencer, *peer, msg);
     if (!diff_opt) {
         auto &ec = diff_opt.assume_error();
@@ -502,14 +501,14 @@ void controller_actor_t::on_message(proto::Index &msg, stack_context_t &ctx) noe
         return do_shutdown(make_error(ec));
     }
     auto &diff = diff_opt.assume_value();
-    auto folder = cluster->get_folders().by_id(proto::get_folder(msg));
-    auto file_count = proto::get_files_size(msg);
+    auto update_folder = static_cast<model::diff::peer::update_folder_t *>(diff.get());
+    auto folder = cluster->get_folders().by_id(update_folder->folder_id);
+    auto file_count = update_folder->files.size();
     LOG_DEBUG(log, "on_message (Index), folder = {}, files = {}", folder->get_label(), file_count);
     ctx.push_back(std::move(diff_opt).assume_value().get());
 }
 
 void controller_actor_t::on_message(proto::IndexUpdate &msg, stack_context_t &ctx) noexcept {
-    LOG_TRACE(log, "on_message (IndexUpdate)");
     auto diff_opt = model::diff::peer::update_folder_t::create(*cluster, *sequencer, *peer, msg);
     if (!diff_opt) {
         auto &ec = diff_opt.assume_error();
@@ -517,8 +516,9 @@ void controller_actor_t::on_message(proto::IndexUpdate &msg, stack_context_t &ct
         return do_shutdown(make_error(ec));
     }
     auto &diff = diff_opt.assume_value();
-    auto folder = cluster->get_folders().by_id(proto::get_folder(msg));
-    auto file_count = proto::get_files_size(msg);
+    auto update_folder = static_cast<model::diff::peer::update_folder_t *>(diff.get());
+    auto folder = cluster->get_folders().by_id(update_folder->folder_id);
+    auto file_count = update_folder->files.size();
     LOG_DEBUG(log, "on_message (IndexUpdate), folder = {}, files = {}", folder->get_label(), file_count);
     ctx.push_back(diff_opt.assume_value().get());
 }

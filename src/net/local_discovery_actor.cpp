@@ -163,7 +163,7 @@ void local_discovery_actor_t::on_read(size_t bytes) noexcept {
         if (device_id) {
             utils::uri_container_t uris;
             auto addresses_count = proto::get_addresses_size(msg);
-            for (int i = 0; i < addresses_count; ++i) {
+            for (std::size_t i = 0; i < addresses_count; ++i) {
                 auto address = proto::get_addresses(msg, i);
                 auto uri = utils::parse(address);
                 if (uri && uri->has_port()) {

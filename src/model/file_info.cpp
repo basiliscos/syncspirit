@@ -627,7 +627,6 @@ void file_info_t::commit(void *custom) noexcept {
     auto reported_sz = std::int64_t{0};
     auto reported_entity_sz = std::int64_t{0};
     auto reported_available = std::int32_t{statistics.own_available_flag ? 1 : 0};
-    auto reported_cluster_entities = ::int32_t{statistics.own_cluster_flag ? 1 : 0};
     if (features & F::file) {
         reported_sz = statistics.size;
         reported_entity_sz = entity->statistics.size;
@@ -641,7 +640,6 @@ void file_info_t::commit(void *custom) noexcept {
     auto new_presence = statistics.entities == 0;
 
     auto entity_best = (file_info_t *)(this);
-    auto prev_devices = std::uint64_t{0};
     auto prev_best = entity->get_best();
 
     // pass 1: find best
@@ -657,7 +655,6 @@ void file_info_t::commit(void *custom) noexcept {
     }
 
     auto &best_version = entity_best->get_version();
-    auto entity_diff = std::int64_t{0};
     auto local_best = best_version.identical_to(version);
     //  pass 2: dec previously best
     auto outdated = entity_t::changed_devices_t(allocator);
@@ -665,7 +662,6 @@ void file_info_t::commit(void *custom) noexcept {
         outdated.push_back(device);
     }
     if (prev_best && !best_version.identical_to(prev_best->get_version())) {
-        entity_diff = sz - prev_best->get_size();
         for (auto &p : presences) {
             auto f = static_cast<file_info_t *>(p.get());
             if (!f->get_version().identical_to(best_version)) {
@@ -723,7 +719,6 @@ void file_info_t::commit_removal() noexcept {
     if (best_changed) {
         for (auto &p : presences) {
             if (p != this) {
-                auto device = p->get_device();
                 auto f = static_cast<file_info_t *>(p.get());
                 if (f->get_version().identical_to(new_best->get_version())) {
                     updated.push_back(f->get_device());

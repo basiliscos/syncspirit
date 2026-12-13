@@ -70,7 +70,7 @@ void scheduler_t::on_local_ready(model::message::local_ready_t &) noexcept {
     scan_next();
 }
 
-void scheduler_t::visit(const model::diff::cluster_diff_t &diff, model::payload::apply_context_t &ctx) noexcept {
+void scheduler_t::visit(const model::diff::cluster_diff_t &diff, model::payload::apply_context_t &) noexcept {
     LOG_TRACE(log, "visit");
     auto r = diff.visit(*this, {});
     if (!r) {

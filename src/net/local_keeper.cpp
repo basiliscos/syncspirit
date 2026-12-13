@@ -86,9 +86,9 @@ struct local_keeper_t::lc_context_t final : local_keeper::stack_context_t {
 };
 
 local_keeper_t::local_keeper_t(config_t &config)
-    : parent_t(config), sequencer{std::move(config.sequencer)},
+    : parent_t(config), sequencer{std::move(config.sequencer)}, watcher_impl{config.watcher_impl},
       concurrent_hashes_left{static_cast<std::int32_t>(config.concurrent_hashes)},
-      concurrent_hashes_limit{concurrent_hashes_left}, watcher_impl{config.watcher_impl} {
+      concurrent_hashes_limit{concurrent_hashes_left} {
     assert(sequencer);
     assert(concurrent_hashes_left);
 }
@@ -487,7 +487,6 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
     using namespace model::diff;
     using strings_t = std::pmr::unordered_set<std::pmr::string, utils::string_hash_t, utils::string_eq_t>;
     using relation_t = std::tuple<model::file_info_t *, model::presence_t *, bool>;
-    using I = syncspirit_watcher_impl_t;
     using CI = local_keeper::child_info_t;
     auto scheduled_dirs = strings_t(stack_ctx.allocator);
 
@@ -496,7 +495,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
     auto folder_id = folder->get_id();
     auto unexamined = local_keeper::unexamined_items_t();
 
-    auto immediate_update = [&](fs::payload::file_info_t &change, model::file_info_t *self, model::presence_t *parent) {
+    auto immediate_update = [&](fs::payload::file_info_t &change) {
         auto name = proto::get_name(change);
         auto file = local_folder.get_by_path(name);
         bool update = true;
@@ -571,7 +570,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
                 unscanned_dir_t(path.detach(), parent, child_path->clone(), 0, true, change.requires_refinement);
             unexamined.push_back(std::move(item));
         } else {
-            immediate_update(change, self, parent);
+            immediate_update(change);
         }
     };
     auto check_validity = [&](fs::payload::file_info_t &change) -> bool {
@@ -640,7 +639,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
                 if (change.requires_refinement) {
                     delayed_update(change, self, parent, true);
                 } else {
-                    immediate_update(change, self, parent);
+                    immediate_update(change);
                 }
             } else {
                 delayed_update(std::move(change), self, parent, true);
@@ -648,7 +647,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
             break;
         }
         case UT::meta:
-            immediate_update(change, self, parent);
+            immediate_update(change);
             break;
         case UT::deleted:
             handle_delete(change, self, parent);

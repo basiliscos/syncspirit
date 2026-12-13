@@ -18,7 +18,7 @@ struct SYNCSPIRIT_API update_folder_t final : cluster_diff_t {
 
     static outcome::result<cluster_diff_ptr_t> create(cluster_t &cluster, sequencer_t &sequencer,
                                                       const model::device_t &source,
-                                                      const proto::IndexBase &message) noexcept;
+                                                      proto::IndexBase &message) noexcept;
 
     outcome::result<void> apply_impl(apply_controller_t &, void *) const noexcept override;
     outcome::result<void> apply_forward(apply_controller_t &, void *) const noexcept override;

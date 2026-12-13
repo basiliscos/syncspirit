@@ -13,7 +13,6 @@
 #include "proto/proto-helpers-bep.h"
 #include "utils/format.hpp"
 #include "utils/path_view.hpp"
-#include "utils/string_comparator.hpp"
 
 #include <memory_resource>
 #include <set>
@@ -170,7 +169,7 @@ static auto construct(sequencer_t &sequencer, folder_info_t *folder_info, syncsp
 }
 
 static auto instantiate(cluster_t &cluster, sequencer_t &sequencer, const device_t &source,
-                        const syncspirit::proto::IndexBase &message) noexcept -> outcome::result<diff_t> {
+                        syncspirit::proto::IndexBase &message) noexcept -> outcome::result<diff_t> {
     using skipped_file_indices_t = std::pmr::set<size_t>;
     using string_t = std::pmr::string;
     using string_views_t = std::pmr::unordered_set<std::string_view>;
@@ -259,7 +258,7 @@ static auto instantiate(cluster_t &cluster, sequencer_t &sequencer, const device
         }
         auto file_size = proto::get_size(f);
         auto size_by_blocks = std::int64_t(0);
-        for (int j = 0; j < blocks_count; ++j) {
+        for (std::size_t j = 0; j < blocks_count; ++j) {
             auto &b = proto::get_blocks(f, j);
             size_by_blocks += proto::get_size(b);
             auto hash = proto::get_hash(b);
@@ -296,11 +295,11 @@ static auto instantiate(cluster_t &cluster, sequencer_t &sequencer, const device
         }
 
         if (enqueue_file) {
-            files.emplace_back(f);
             auto is_dir = type == proto::FileInfoType::DIRECTORY;
             if (is_dir) {
                 seen_dirs.emplace(path_cache.get_path(name));
             }
+            files.emplace_back(std::move(f));
         } else {
             orphaned_files.record(path, path_cache, std::move(f));
         }
@@ -339,6 +338,6 @@ static auto instantiate(cluster_t &cluster, sequencer_t &sequencer, const device
 }
 
 auto update_folder_t::create(cluster_t &cluster, sequencer_t &sequencer, const model::device_t &source,
-                             const proto::IndexBase &message) noexcept -> outcome::result<cluster_diff_ptr_t> {
+                             proto::IndexBase &message) noexcept -> outcome::result<cluster_diff_ptr_t> {
     return instantiate(cluster, sequencer, source, message);
 }

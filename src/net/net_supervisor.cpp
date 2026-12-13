@@ -60,7 +60,6 @@ net_supervisor_t::net_supervisor_t(net_supervisor_t::config_t &cfg)
         throw "cannot get common name from certificate";
     }
 
-    auto &sim_writes = app_config.bep_config.blocks_simultaneous_write;
     auto device = model::device_ptr_t();
     device = new model::local_device_t(device_id, app_config.device_name, cn.value());
     auto simultaneous_writes = app_config.bep_config.blocks_simultaneous_write;
@@ -277,7 +276,8 @@ void net_supervisor_t::commit_loading() noexcept {
                 continue;
             }
             auto fi = folder->get_folder_info(*cluster->get_device());
-            auto queue = queue_t{fi};
+            auto queue = queue_t(allocator);
+            queue.push_back(fi);
             while (!queue.empty()) {
                 ++files;
                 auto p = queue.front();

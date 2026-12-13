@@ -177,7 +177,6 @@ void global_discovery_actor_t::on_discovery_response(message::http_response_t &m
 
     auto reply_diff = model::diff::cluster_diff_ptr_t{};
     auto &ee = message.payload.ee;
-    bool found = false;
     if (ee) {
         LOG_WARN(log, "discovery failed: {}", ee);
     } else {
@@ -191,7 +190,6 @@ void global_discovery_actor_t::on_discovery_response(message::http_response_t &m
             auto &uris = res.value();
             if (!uris.empty()) {
                 LOG_DEBUG(log, "on_discovery_response, found some URIs for {}", device_id);
-                found = true;
                 reply_diff = new contact::update_contact_t(*cluster, peer->device_id(), uris);
             } else {
                 LOG_DEBUG(log, "on_discovery_response, no known URIs for {}", device_id);

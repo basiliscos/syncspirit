@@ -21,8 +21,8 @@ struct hash_context_t final : hasher::payload::extendended_context_t {
         : slave{std::move(slave_)}, folder_context{folder_context_}, hash_file{std::move(hash_file_)} {}
 
     folder_slave_ptr_t slave;
-    hash_base_ptr_t hash_file;
     folder_context_ptr_t folder_context;
+    hash_base_ptr_t hash_file;
 };
 
 using hash_context_ptr_t = r::intrusive_ptr_t<hash_context_t>;
