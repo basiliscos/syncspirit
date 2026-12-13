@@ -489,7 +489,6 @@ void db_actor_t::on_patrial_load(partial_load_t &message) noexcept {
         LOG_INFO(log, "on_patrial_load, unpacking {} files ({} of {} are done)", count, ptr - begin, p.files.size());
         while (ptr != chunk_end) {
             using item_t = unpacked_files_t::value_type;
-            auto data = ptr->value;
             auto db_fi = db::FileInfo();
             if (auto left = db::decode(ptr->value, db_fi); left) {
                 LOG_ERROR(log, "deserializing file failure, {} bytes left", left);
@@ -580,7 +579,7 @@ void db_actor_t::on_commit(commit_message_t &message) noexcept {
     }
 }
 
-void db_actor_t::visit(const model::diff::cluster_diff_t &diff, model::payload::apply_context_t &ctx) noexcept {
+void db_actor_t::visit(const model::diff::cluster_diff_t &diff, model::payload::apply_context_t &) noexcept {
     LOG_TRACE(log, "visit");
     auto set = folder_infos_set_t{};
     auto r = diff.visit(*this, &set);

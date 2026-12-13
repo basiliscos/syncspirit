@@ -90,7 +90,6 @@ void services_supervisor_t::on_local_up(model::message::local_up_t &) noexcept {
 }
 
 void services_supervisor_t::launch_acceptor() noexcept {
-    auto timeout = shutdown_timeout * 9 / 10;
     if (app_config.acceptor_config.enabled) {
         auto factory = [this](r::supervisor_t &, const r::address_ptr_t &spawner) -> r::actor_ptr_t {
             auto timeout = shutdown_timeout * 9 / 10;

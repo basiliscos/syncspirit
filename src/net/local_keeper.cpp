@@ -549,7 +549,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
         auto item = unexamined_t(std::move(child_info), true, recurse_children, change.requires_refinement);
         unexamined.push_back(std::move(item));
     };
-    auto handle_delete = [&](fs::payload::file_info_t change, model::file_info_t *self, model::presence_t *parent) {
+    auto handle_delete = [&](fs::payload::file_info_t change) {
         auto name = proto::get_name(change);
         auto file = local_folder.get_by_path(name);
         if (!file || file->is_deleted()) {
@@ -650,7 +650,7 @@ void local_keeper_t::on_changes(model::folder_info_t &local_folder, fs::payload:
             immediate_update(change);
             break;
         case UT::deleted:
-            handle_delete(change, self, parent);
+            handle_delete(change);
             break;
         case UT::content:
             delayed_update(std::move(change), self, parent, false);

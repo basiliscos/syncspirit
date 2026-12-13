@@ -82,7 +82,6 @@ void scheduler_t::visit(const model::diff::cluster_diff_t &diff, model::payload:
 auto scheduler_t::operator()(const model::diff::modify::upsert_folder_t &diff, void *custom) noexcept
     -> outcome::result<void> {
     if (!scan_in_progress && !diff.is_new) {
-        auto folder_id = db::get_id(diff.db);
         scan_next_or_schedule();
     }
     return diff.visit_next(*this, custom);

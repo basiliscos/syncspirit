@@ -52,7 +52,7 @@ void peer_supervisor_t::on_start() noexcept {
     send<model::payload::local_up_t>(parent->get_address());
 }
 
-void peer_supervisor_t::visit(const model::diff::cluster_diff_t &diff, model::payload::apply_context_t &ctx) noexcept {
+void peer_supervisor_t::visit(const model::diff::cluster_diff_t &diff, model::payload::apply_context_t &) noexcept {
     LOG_TRACE(log, "visit");
     auto r = diff.visit(*this, {});
     if (!r) {

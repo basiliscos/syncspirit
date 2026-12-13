@@ -109,8 +109,8 @@ struct C::update_context_t : stack_context_t {
 controller_actor_t::controller_actor_t(config_t &config)
     : parent_t{config}, sequencer{std::move(config.sequencer)}, peer{config.peer},
       peer_state{peer->get_state().clone()}, peer_address{config.peer_addr}, fs_address{config.fs_address},
-      peer_ctx(*config.peer_context), hasher_threads{config.hasher_threads},
-      default_path(std::move(config.default_path)), announced{false}, flush_logs{config.flush_logs} {
+      hasher_threads{config.hasher_threads}, default_path(std::move(config.default_path)), announced{false},
+      flush_logs{config.flush_logs}, peer_ctx(*config.peer_context) {
     {
         assert(cluster);
         assert(sequencer);
@@ -285,7 +285,7 @@ void controller_actor_t::push_pending(stack_context_t &ctx) noexcept {
     }
 
     auto updates = updates_t{};
-    auto get_update = [&](model::file_info_t &file, model::folder_info_t &folder_info) -> update_t & {
+    auto get_update = [&](model::folder_info_t &folder_info) -> update_t & {
         for (auto &p : updates) {
             if (p.folder == &folder_info) {
                 return p;
@@ -301,7 +301,7 @@ void controller_actor_t::push_pending(stack_context_t &ctx) noexcept {
         auto [file_info, folder_info, first] = updates_streamer->next();
         if (file_info) {
             expected_sz += file_info->expected_meta_size();
-            auto &update = get_update(*file_info, *folder_info);
+            auto &update = get_update(*folder_info);
             proto::add_files(update.index, file_info->as_proto(true));
             LOG_TRACE(log, "pushing index update for: '{}', seq = {}", *file_info, file_info->get_sequence());
             if (first) {
@@ -399,7 +399,6 @@ auto controller_actor_t::operator()(const model::diff::contact::peer_state_t &di
 
 auto controller_actor_t::operator()(const model::diff::modify::upsert_folder_t &diff, void *custom) noexcept
     -> outcome::result<void> {
-    auto ctx = reinterpret_cast<update_context_t *>(custom);
     auto folder = cluster->get_folders().by_id(db::get_id(diff.db));
     if (folder->is_shared_with(*peer)) {
         if (updates_streamer) {
@@ -546,7 +545,7 @@ void controller_actor_t::on_digest(hasher::message::digest_t &res) noexcept {
     peer_ctx.on(res, stack_ctx);
 }
 
-void controller_actor_t::on_fs_predown(message::fs_predown_t &message) noexcept {
+void controller_actor_t::on_fs_predown(message::fs_predown_t &) noexcept {
     auto count = resources->has(resource::fs);
     LOG_DEBUG(log, "on_fs_predown, has fs requests = {}", count);
     do_shutdown();

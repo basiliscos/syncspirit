@@ -234,7 +234,7 @@ void peer_actor_t::on_read(std::size_t bytes) noexcept {
     }
 
     auto consumed = ptr - initial_ptr;
-    assert(consumed <= rx_idx);
+    assert(consumed <= static_cast<decltype(consumed)>(rx_idx));
     if (consumed) {
         rx_idx -= consumed;
         if (rx_idx) {
