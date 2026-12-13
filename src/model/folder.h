@@ -32,11 +32,9 @@ struct SYNCSPIRIT_API folder_t final : entity_t, folder_data_t {
     static outcome::result<folder_ptr_t> create(utils::bytes_view_t key, const db::Folder &folder) noexcept;
     static outcome::result<folder_ptr_t> create(const bu::uuid &uuid, const db::Folder &folder) noexcept;
 
-    using folder_data_t::serialize;
-
     void assign_cluster(const cluster_ptr_t &cluster) noexcept;
     utils::bytes_t serialize() noexcept;
-    void serialize(syncspirit::db::Folder &dest) const noexcept override;
+    void serialize(syncspirit::db::Folder &dest) const noexcept;
 
     bool operator==(const folder_t &other) const noexcept { return get_id() == other.get_id(); }
     bool operator!=(const folder_t &other) const noexcept { return !(*this == other); }

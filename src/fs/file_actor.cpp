@@ -212,7 +212,7 @@ void file_actor_t::process(payload::block_request_t &cmd, process_context_t &con
     auto path = cmd.path.get_view(context.allocator);
     auto &file_cache = context_cache[context.cache_key];
     auto it = file_cache.find(path);
-    auto file = (file_t *){nullptr};
+    auto file = static_cast<file_t *>(nullptr);
     auto file_holder = file_ptr_t{};
     auto ec = std::error_code{};
 

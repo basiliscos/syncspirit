@@ -61,7 +61,7 @@ void pending_folder_t::assign_data(const db::PendingFolder &data) noexcept {
 
 void pending_folder_t::serialize(db::PendingFolder &data) const noexcept {
     auto &folder = db::get_folder(data);
-    folder_data_t::serialize(folder);
+    folder_data_t::serialize_data(folder);
     auto &fi = db::get_folder_info(data);
     db::set_index_id(fi, index);
 }

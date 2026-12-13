@@ -76,7 +76,7 @@ utils::bytes_t folder_t::serialize() noexcept {
 }
 
 void folder_t::serialize(syncspirit::db::Folder &dest) const noexcept {
-    folder_data_t::serialize(dest);
+    folder_data_t::serialize_data(dest);
     for (std::size_t i = 0; i < file_matchers.size(); ++i) {
         auto &fm = file_matchers[i];
         auto db = db::FileMatcher();

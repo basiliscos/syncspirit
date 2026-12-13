@@ -106,7 +106,6 @@ void watcher_t::inotify_callback() noexcept {
             auto tail = name_ptr;
             auto parent_wd = event->wd;
             auto parent_guard = &path_map[parent_wd];
-            auto parent = parent_guard;
             auto folder_id = parent_guard->folder_id;
             *(--name_ptr) = '/';
             append_name(parent_guard->path);

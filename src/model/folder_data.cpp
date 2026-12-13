@@ -21,7 +21,7 @@ void folder_data_t::assign_fields(const db::Folder &item) noexcept {
     watched = db::get_watched(item);
 }
 
-void folder_data_t::serialize(db::Folder &r) const noexcept {
+void folder_data_t::serialize_data(db::Folder &r) const noexcept {
     db::set_id(r, id);
     db::set_label(r, label);
     db::set_ignore_permissions(r, ignore_permissions);
