@@ -371,7 +371,7 @@ bool peer_actor_t::read_hello(proto::message::message_t &&msg, void *) noexcept 
 
 bool peer_actor_t::read_controlled(proto::message::message_t &&msg, void *ctx) noexcept {
     using MT = proto::MessageType;
-    LOG_TRACE(log, "read_controlled");
+    // LOG_TRACE(log, "read_controlled");
     auto type = MT::UNKNOWN;
     std::visit(
         [&](auto &&msg) {
@@ -398,7 +398,7 @@ bool peer_actor_t::read_controlled(proto::message::message_t &&msg, void *ctx) n
             }
         },
         msg);
-    LOG_DEBUG(log, "read_controlled, type = {}", (int)type);
+    LOG_TRACE(log, "read_controlled, type = {}", (int)type);
     bool continue_reading = !((type == MT::HELLO) || (type == MT::UNKNOWN) || (type == MT::CLOSE));
     return continue_reading;
 }
