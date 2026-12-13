@@ -104,7 +104,7 @@ TEST_CASE("file iterator, single folder", "[model]") {
                         REQUIRE(!lf);
                     }
                 }
-                SECTION("symblink") {
+                SECTION("symlink") {
                     proto::set_symlink_target(pr_fi, "b.txt");
                     proto::set_type(pr_fi, proto::FileInfoType::SYMLINK);
                     auto ec = index_builder.add(pr_fi, peer_device).finish().apply();

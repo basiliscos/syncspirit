@@ -98,14 +98,14 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
 
     static inline std::uint16_t as_flags(proto::FileInfoType type) noexcept {
         return type == proto::FileInfoType::DIRECTORY ? features_t::directory
-               : type == proto::FileInfoType::SYMLINK ? features_t::symblink
+               : type == proto::FileInfoType::SYMLINK ? features_t::symlink
                                                       : features_t::file;
     }
 
     static inline proto::FileInfoType as_type(std::uint16_t flags) noexcept {
         using T = proto::FileInfoType;
         using F = features_t;
-        return flags & F::directory ? T::DIRECTORY : flags & F::symblink ? T::SYMLINK : T::FILE;
+        return flags & F::directory ? T::DIRECTORY : flags & F::symlink ? T::SYMLINK : T::FILE;
     }
 
     ~file_info_t();
@@ -140,7 +140,7 @@ struct SYNCSPIRIT_API file_info_t : presence_t {
     inline std::uint16_t get_type() const noexcept { return features & 0b111; }
     inline bool is_file() const noexcept { return features & features_t::file; }
     inline bool is_dir() const noexcept { return features & features_t::directory; }
-    inline bool is_link() const noexcept { return features & features_t::symblink; }
+    inline bool is_link() const noexcept { return features & features_t::symlink; }
     inline bool is_deleted() const noexcept { return features & features_t::deleted; }
     inline bool is_invalid() const noexcept { return features & features_t::invalid; }
     inline bool is_unreachable() const noexcept { return features & features_t::unreachable; }

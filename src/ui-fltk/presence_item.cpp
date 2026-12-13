@@ -78,7 +78,7 @@ static auto make_item(presence_item_t &parent, entity_t &entity, presence_t *pre
     auto r = presence_item_ptr_t();
     if (presence) {
         auto f = presence->get_features();
-        if (f & (F::directory | F::file | F::symblink)) {
+        if (f & (F::directory | F::file | F::symlink)) {
             r = new tree_item::cluster_t(entity, parent.get_device(), parent.supervisor, parent.tree());
         }
     } else {
@@ -347,7 +347,7 @@ Fl_Color presence_item_t::get_color() const {
         auto f = presence->get_features();
         if (f & F::deleted) {
             return FL_DARK1;
-        } else if (f & F::symblink) {
+        } else if (f & F::symlink) {
             return FL_DARK_BLUE;
         } else if (f & F::unreachable) {
             return FL_RED;

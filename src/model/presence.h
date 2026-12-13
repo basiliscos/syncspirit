@@ -32,7 +32,7 @@ struct SYNCSPIRIT_API presence_t : model::augmentable_t {
     enum features_t: std::uint32_t {
         file             = 1 << 0,
         directory        = 1 << 1,
-        symblink         = 1 << 2,
+        symlink          = 1 << 2,
         folder           = 1 << 3,
         cluster          = 1 << 4,
         peer             = 1 << 5,

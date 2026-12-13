@@ -545,8 +545,8 @@ utils::permissions_t file_info_t::get_permissions() const noexcept { return perm
 void file_info_t::update(const file_info_t &other) noexcept {
     using hashes_t = std::set<utils::bytes_view_t, utils::bytes_comparator_t>;
 
-    auto prev_symlink = features & features_t::symblink;
-    auto new_symlink = other.features & features_t::symblink;
+    auto prev_symlink = features & features_t::symlink;
+    auto new_symlink = other.features & features_t::symlink;
     auto prev_file = features & features_t::file;
     auto new_file = other.features & features_t::file;
 
