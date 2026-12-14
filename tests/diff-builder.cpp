@@ -119,7 +119,7 @@ diff_builder_t &index_maker_t::finish() noexcept {
 
 diff_builder_t::diff_builder_t(model::cluster_t &cluster_, r::address_ptr_t receiver_,
                                model::sequencer_ptr_t sequencer_) noexcept
-    : receiver{receiver_}, sequencer{sequencer_} {
+    : sequencer{sequencer_}, receiver{receiver_} {
     cluster = &cluster_;
     if (!sequencer) {
         sequencer = model::make_sequencer(0);

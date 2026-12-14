@@ -147,7 +147,7 @@ struct fixture_t {
         auto payload = fs::payload::append_block_t(std::move(context), folder_id, path.detach(), std::move(bytes),
                                                    offset, file_size);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{nullptr, {}};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -162,7 +162,7 @@ struct fixture_t {
         auto payload = fs::payload::clone_block_t(std::move(context), folder_id, target.detach(), target_offset,
                                                   target_size, source.detach(), source_offset, block_size);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{nullptr, {}};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -176,7 +176,7 @@ struct fixture_t {
         auto payload = fs::payload::finish_file_t(std::move(context), folder_id, path.detach(), conflict_path.detach(),
                                                   file_size, modification_s, permissions);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{nullptr, {}};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -196,7 +196,7 @@ struct fixture_t {
         auto payload = fs::payload::remote_copy_t(std::move(context), folder_id, path.detach(), conflict_path.detach(),
                                                   type, size, perms, modificaiton, target, deleted);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{nullptr, {}};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -209,7 +209,7 @@ struct fixture_t {
         auto payload =
             fs::payload::update_meta_t(std::move(context), folder_id, path.detach(), modification_, permissions_);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{nullptr, {}};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -249,7 +249,7 @@ void test_remote_copy() {
                 REQUIRE(exists(path));
                 REQUIRE(file_size(path) == 0);
                 CHECK(metadata_comparator.equal({last_write_time(path), 0}, modified));
-                CHECK(metadata_comparator.equal(utils::permissions_t{permissions(path)}, 0666));
+                CHECK(metadata_comparator.equal(utils::permissions_t{permissions(path), false}, 0666));
                 CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2);
             }
             SECTION("empty regular file in a subdir") {
@@ -260,7 +260,7 @@ void test_remote_copy() {
                 REQUIRE(exists(path));
                 REQUIRE(file_size(path) == 0);
                 CHECK(metadata_comparator.equal({last_write_time(path), 0}, modified));
-                CHECK(metadata_comparator.equal(utils::permissions_t{permissions(path)}, 0666));
+                CHECK(metadata_comparator.equal(utils::permissions_t{permissions(path), false}, 0666));
                 CHECK(updates_mediator->is_masked(path.get_full_name()) >= 1);
             }
             SECTION("non-empty regular file") {
@@ -274,7 +274,7 @@ void test_remote_copy() {
                 REQUIRE(!exists(tmp_path));
 
                 CHECK(metadata_comparator.equal({last_write_time(path), 0}, modified));
-                CHECK(metadata_comparator.equal(utils::permissions_t{permissions(path)}, 0666));
+                CHECK(metadata_comparator.equal(utils::permissions_t{permissions(path), false}, 0666));
                 CHECK(updates_mediator->is_masked(tmp_path.get_full_name()) == 0);
                 CHECK(updates_mediator->is_masked(path.get_full_name()) >= 1);
             }
@@ -583,7 +583,6 @@ void test_update_meta() {
             auto modified = utils::timestamp_t{1641828421, 0};
             auto perms = utils::permissions_t{0444, !metadata_comparator.permissions_supported};
             auto path = root_path / L"файл.bin";
-            auto path_str = path.get_full_name();
 
             SECTION("file") {
                 write_file(path, "12345");
@@ -611,8 +610,6 @@ void test_requesting_block() {
         void main(const utils::poly_path_view_t &root_path) noexcept override {
             auto target = root_path / "a.txt";
 
-            std::int64_t modified = 1641828421;
-
             auto fs_addr = file_actor->get_address();
             auto back_addr = sup->get_address();
 
@@ -620,7 +617,7 @@ void test_requesting_block() {
 
             auto payload = fs::payload::block_request_t(std::move(context), target.detach(), 0, 5);
             auto cmd = fs::payload::io_command_t(std::move(payload));
-            auto cmds = fs::payload::io_commands_t{nullptr};
+            auto cmds = fs::payload::io_commands_t{nullptr, {}};
             cmds.commands.emplace_back(std::move(cmd));
             sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
 

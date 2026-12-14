@@ -145,7 +145,6 @@ struct fixture_t {
             }
         };
         do {
-            auto prev_sz = changes.size();
             auto has_events = fs_context->wait_next_event();
             fs_context->update_time();
             LOG_TRACE(log, "updating time... already has {} changes", changes.size());
@@ -177,7 +176,7 @@ struct fixture_t {
 
     virtual void on_changes(fs::message::folder_changes_t &msg) noexcept { changes.emplace_back(&msg); }
 
-    virtual void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept {}
+    virtual void main(const utils::poly_path_view_t &, const utils::allocator_t &) noexcept {}
 
     r::pt::time_duration retension() { return RETENSION_TIMEOUT; }
 
@@ -641,7 +640,7 @@ void test_start_n_shutdown() {
     struct F : fixture_real_t {
         using fixture_real_t::fixture_real_t;
 
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::poly_path_view_t &, const utils::allocator_t &) noexcept override {
             launch_target();
             CHECK(static_cast<r::actor_base_t *>(target.get())->access<to::state>() == r::state_t::OPERATIONAL);
             REQUIRE(static_cast<r::actor_base_t *>(sup.get())->access<to::state>() == r::state_t::OPERATIONAL);
@@ -671,7 +670,7 @@ void test_watch_unwatch() {
             ++unwatched_replies;
         }
 
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &) noexcept override {
             auto folder_id = std::string("my-folder-id");
             auto back_addr = sup->get_address();
             sup->route<fs::payload::watch_folder_t>(target->get_address(), back_addr, root_path.detach(), folder_id);
@@ -709,7 +708,7 @@ void test_tmp_ignoring() {
     struct F : fixture_real_t {
         using fixture_real_t::fixture_real_t;
 
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &) noexcept override {
             auto folder_id = std::string("my-folder-id");
             auto back_addr = sup->get_address();
 
@@ -1219,7 +1218,7 @@ void test_hierarchies() {
                         REQUIRE(payload.size() == 1);
                         auto &file_change = payload[0].file_changes.front();
                         auto &name = names[i];
-                        CHECK(proto::get_name(file_change) == narrow(names[i]));
+                        CHECK(proto::get_name(file_change) == narrow(name));
                         CHECK(file_change.update_reason == update_type_t::deleted);
                     }
 #ifndef SYNCSPIRIT_WIN
@@ -1336,7 +1335,7 @@ void test_hierarchies() {
 void test_create_modify_rename() {
     struct F : fixture_real_t {
         using fixture_real_t::fixture_real_t;
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &) noexcept override {
             auto folder_id = std::string("my-folder-id");
             auto back_addr = sup->get_address();
             watch_folder(folder_id);
@@ -1369,7 +1368,6 @@ void test_unix_notification() {
         void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
             using scan_dir_t = fs::task::scan_dir_t;
             using child_info_t = fs::task::child_info_t;
-            using child_infos_t = fs::task::scan_dir_t::child_infos_t;
 
             auto folder_id = std::string("my-folder-id");
             auto back_addr = sup->get_address();
@@ -1501,7 +1499,6 @@ void test_kqueue() {
 
         void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
             using child_info_t = fs::task::child_info_t;
-            using child_infos_t = fs::task::scan_dir_t::child_infos_t;
 
             auto folder_id = std::string("my-folder-id");
             auto back_addr = sup->get_address();

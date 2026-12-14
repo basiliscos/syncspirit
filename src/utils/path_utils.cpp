@@ -250,7 +250,7 @@ void remove_all(const poly_path_view_t &path, std::error_code &ec) noexcept {
         ec = std::error_code{errno, std::generic_category()};
     } else {
         if (S_ISDIR(st.st_mode)) {
-            auto cb = [](const char *path, const struct stat *sb, int type, struct FTW *ftwbuf) -> int {
+            auto cb = [](const char *path, const struct stat *, int type, struct FTW *) -> int {
                 if (type == FTW_DP) {
                     if (rmdir(path) != 0) {
                         return -1;

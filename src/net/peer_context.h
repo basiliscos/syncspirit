@@ -92,7 +92,7 @@ struct SYNCSPIRIT_API peer_context_t {
     void on(const model::diff::modify::block_ack_t &, stack_context_t &) noexcept;
     auto on(const model::diff::modify::mark_reachable_t &, stack_context_t &) noexcept -> pair_t;
     auto on(const model::diff::advance::advance_t &, stack_context_t &) noexcept -> pair_t;
-    void on(const hasher::message::digest_t &, stack_context_t &) noexcept;
+    void on(hasher::message::digest_t &, stack_context_t &) noexcept;
     auto on(proto::Response &message, stack_context_t &) noexcept -> response_continuation_t;
     void on(proto::Request &message, stack_context_t &) noexcept;
 

@@ -150,7 +150,7 @@ struct fixture_t {
         auto payload = fs::payload::remote_copy_t(std::move(context), folder_id, path.detach(), {}, type, size, perms,
                                                   modified, target, deleted);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{nullptr, {}};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(fs_addr, sup->get_address(), std::move(cmds));
     }
@@ -200,7 +200,7 @@ void test_with_mediator() {
             auto payload =
                 fs::payload::append_block_t(std::move(context), folder_id, path.detach(), std::move(bytes), 0, 5);
             auto cmd = fs::payload::io_command_t(std::move(payload));
-            auto cmds = fs::payload::io_commands_t{nullptr};
+            auto cmds = fs::payload::io_commands_t{nullptr, {}};
             cmds.commands.emplace_back(std::move(cmd));
             sup->route<fs::payload::io_commands_t>(fs_addr, sup->get_address(), std::move(cmds));
             sup->do_process();
@@ -214,7 +214,7 @@ void test_with_mediator() {
             auto payload =
                 fs::payload::finish_file_t(std::move(context), folder_id, path.detach(), {}, 5, modified, perms);
             auto cmd = fs::payload::io_command_t(std::move(payload));
-            auto cmds = fs::payload::io_commands_t{nullptr};
+            auto cmds = fs::payload::io_commands_t{nullptr, {}};
             cmds.commands.emplace_back(std::move(cmd));
             sup->route<fs::payload::io_commands_t>(fs_addr, sup->get_address(), std::move(cmds));
             sup->do_process();

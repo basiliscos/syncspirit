@@ -23,7 +23,7 @@ auto get_log_level(const std::string &log_level) noexcept -> level_opt_t {
         return critical;
     if (log_level == "off")
         return off;
-    return {};
+    return value;
 }
 
 std::string_view get_level_string(spdlog::level::level_enum level) noexcept {

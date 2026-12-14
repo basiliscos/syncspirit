@@ -428,8 +428,6 @@ TEST_CASE("file iterator for 2 folders", "[model]") {
     auto folder_1 = folders.by_id("1234-5678");
     REQUIRE(folder_1->get_presences().size() == 2u);
 
-    auto peer_folder = folder_1->get_folder_info(*peer_device);
-    auto my_folder = folder_1->get_folder_info(*my_device);
     auto file_iterator = peer_device->create_iterator(*cluster);
     auto sha256 = peer_id.get_sha256();
 
@@ -438,14 +436,13 @@ TEST_CASE("file iterator for 2 folders", "[model]") {
     auto folder1 = folders.by_id("1234");
     auto folder2 = folders.by_id("5678");
 
-    auto local_fi_1 = folder1->get_folder_info(*my_device);
-    auto local_fi_2 = folder2->get_folder_info(*my_device);
+    auto local_fi = folder1->get_folder_info(*my_device);
 
     REQUIRE(builder.configure_cluster(sha256)
                 .add(sha256, "1234", 123, 10u)
-                .add(my_device->device_id().get_sha256(), "1234", local_fi_1->get_index(), 10u)
+                .add(my_device->device_id().get_sha256(), "1234", local_fi->get_index(), 10u)
                 .add(sha256, "5678", 1234u, 11)
-                .add(my_device->device_id().get_sha256(), "5678", local_fi_1->get_index(), 11u)
+                .add(my_device->device_id().get_sha256(), "5678", local_fi->get_index(), 11u)
                 .finish()
                 .apply());
 

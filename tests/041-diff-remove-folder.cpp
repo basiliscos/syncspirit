@@ -155,7 +155,6 @@ TEST_CASE("remove folder", "[model]") {
         REQUIRE(builder.upsert_folder("f1", "some/path-1", "my-label-1").apply());
         auto folder = cluster->get_folders().by_id("f1");
         auto local_folder = folder->get_folder_info(*cluster->get_device());
-        auto sequence = local_folder->get_max_sequence();
         auto mk_dir = [&](std::string_view name) -> test::diff_builder_t {
             proto::FileInfo pr;
             proto::set_name(pr, name);

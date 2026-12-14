@@ -57,8 +57,7 @@ TEST_CASE("entities & best of presences", "[model]") {
     auto peer_folder = folder_info_t::create(sequencer->next_uuid(), db_folder_info, peer_device, folder).value();
     auto sequence = std::int64_t{1};
 
-    auto mk_proto = [&](const device_id_t &device, model::folder_info_t &folder_info, std::string_view name = "a.bin",
-                        std::uint64_t value = 10) -> proto::FileInfo {
+    auto mk_proto = [&](std::string_view name = "a.bin", std::uint64_t value = 10) -> proto::FileInfo {
         proto::FileInfo pr;
         proto::set_name(pr, name);
         proto::set_sequence(pr, ++sequence);
@@ -66,9 +65,9 @@ TEST_CASE("entities & best of presences", "[model]") {
         proto::add_counters(proto::get_version(pr), proto::Counter(device_id, value));
         return pr;
     };
-    auto mk_file = [&](const device_id_t &device, model::folder_info_t &folder_info, std::string_view name = "a.bin",
+    auto mk_file = [&](model::folder_info_t &folder_info, std::string_view name = "a.bin",
                        std::uint64_t value = 10) -> model::file_info_ptr_t {
-        proto::FileInfo pr = mk_proto(device, folder_info, name, value);
+        proto::FileInfo pr = mk_proto(name, value);
         return file_info_t::create(sequencer->next_uuid(), pr, &folder_info).value();
     };
 
@@ -77,7 +76,7 @@ TEST_CASE("entities & best of presences", "[model]") {
         CHECK(folder->get_best() == nullptr);
     }
 
-    auto local_file = mk_file(local_id, *local_folder);
+    auto local_file = mk_file(*local_folder);
     local_folder->add_file(*local_file);
     local_file->commit({});
     auto file_entity = local_file->get_entity();
@@ -85,19 +84,19 @@ TEST_CASE("entities & best of presences", "[model]") {
     CHECK(file_entity->get_best() == local_file.get());
 
     SECTION("same peer file") {
-        auto peer_file = mk_file(local_id, *peer_folder);
+        auto peer_file = mk_file(*peer_folder);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
         CHECK(file_entity->is_best(*local_file));
     }
     SECTION("worse peer file") {
-        auto peer_file = mk_file(local_id, *peer_folder, "a.bin", 9);
+        auto peer_file = mk_file(*peer_folder, "a.bin", 9);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
         CHECK(file_entity->is_best(*local_file));
     }
     SECTION("better peer file") {
-        auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
+        auto peer_file = mk_file(*peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
         CHECK(file_entity->get_best()->get_version().identical_to(peer_file->get_version()));
@@ -108,19 +107,19 @@ TEST_CASE("entities & best of presences", "[model]") {
             CHECK(file_entity->is_best(*local_file));
 
             // add again
-            auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 12);
+            auto peer_file = mk_file(*peer_folder, "a.bin", 12);
             peer_folder->add_file(*peer_file);
             peer_file->commit({});
             CHECK(file_entity->is_best(*peer_file));
         }
     }
     SECTION("updated local") {
-        auto peer_file = mk_file(peer_id, *peer_folder, "a.bin", 11);
+        auto peer_file = mk_file(*peer_folder, "a.bin", 11);
         peer_folder->add_file(*peer_file);
         peer_file->commit({});
         CHECK(file_entity->is_best(*peer_file));
 
-        auto lf_proto_2 = mk_proto(local_id, *peer_folder, "a.bin", 12);
+        auto lf_proto_2 = mk_proto("a.bin", 12);
         bu::uuid uuid;
         assign(uuid, local_file->get_uuid());
         auto lf_file_2 = file_info_t::create(uuid, lf_proto_2, local_folder).value();
@@ -166,8 +165,7 @@ TEST_CASE("entity/presense stats", "[model]") {
     auto peer_folder = folder_info_t::create(sequencer->next_uuid(), db_folder_info, peer_device, folder).value();
     auto sequence = std::int64_t{1};
 
-    auto mk_proto = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
-                        std::int64_t size = 0, FT type = FT::DIRECTORY) -> proto::FileInfo {
+    auto mk_proto = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY) -> proto::FileInfo {
         proto::FileInfo pr;
         proto::set_name(pr, name);
         proto::set_sequence(pr, sequence++);
@@ -182,9 +180,9 @@ TEST_CASE("entity/presense stats", "[model]") {
         proto::add_counters(proto::get_version(pr), proto::Counter(device_id, sequence));
         return pr;
     };
-    auto mk_file = [&](std::string_view name, const device_id_t &device, model::folder_info_t &folder_info,
-                       std::int64_t size = 0, FT type = FT::DIRECTORY, bool add = true) -> model::file_info_ptr_t {
-        proto::FileInfo pr = mk_proto(name, device, folder_info, size, type);
+    auto mk_file = [&](std::string_view name, model::folder_info_t &folder_info, std::int64_t size = 0,
+                       FT type = FT::DIRECTORY, bool add = true) -> model::file_info_ptr_t {
+        proto::FileInfo pr = mk_proto(name, size, type);
         auto f = file_info_t::create(sequencer->next_uuid(), pr, &folder_info).value();
         if (size) {
             auto &b = proto::get_blocks(pr, 0);
@@ -201,11 +199,11 @@ TEST_CASE("entity/presense stats", "[model]") {
     };
     auto mk_local_file = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY,
                              bool add = true) -> model::file_info_ptr_t {
-        return mk_file(name, local_id, *local_folder, size, type, add);
+        return mk_file(name, *local_folder, size, type, add);
     };
     auto mk_peer_file = [&](std::string_view name, std::int64_t size = 0, FT type = FT::DIRECTORY,
                             bool add = true) -> model::file_info_ptr_t {
-        return mk_file(name, peer_id, *peer_folder, size, type, add);
+        return mk_file(name, *peer_folder, size, type, add);
     };
     auto mk_stats = [](std::int64_t size, std::int64_t max_sequence, std::int32_t entities,
                        std::int32_t cluster_entities, std::int32_t available_entities,
@@ -225,8 +223,7 @@ TEST_CASE("entity/presense stats", "[model]") {
     auto copy_file = [&](model::file_info_t &source, std::int64_t new_size) {
         auto type = model::file_info_t::as_type(source.get_type());
         auto &fi = *source.get_folder_info();
-        proto::FileInfo pr =
-            mk_proto(source.get_name()->get_full_name(), source.get_device()->device_id(), fi, new_size, type);
+        proto::FileInfo pr = mk_proto(source.get_name()->get_full_name(), new_size, type);
         auto uuid = bu::uuid{};
         assign(uuid, source.get_uuid());
         auto f = file_info_t::create(uuid, pr, &fi).value();

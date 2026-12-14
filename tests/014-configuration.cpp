@@ -101,7 +101,6 @@ TEST_CASE("expand_home", "[config]") {
     }
 
     SECTION("invalid home") {
-        auto ec = sys::error_code{1, sys::system_category()};
         auto home = utils::make_native_view("", allocator);
         REQUIRE(utils::expand_home("some/path", home) == utils::make_native_view("some/path", allocator));
         REQUIRE(utils::expand_home("~/some/path", home) == utils::make_native_view("~/some/path", allocator));

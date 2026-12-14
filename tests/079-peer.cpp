@@ -308,11 +308,11 @@ struct fixture_t : private model::diff::cluster_visitor_t {
         }
     }
 
-    virtual void on_message(proto::ClusterConfig &message) noexcept {};
-    virtual void on_message(proto::Index &message) noexcept {};
-    virtual void on_message(proto::IndexUpdate &message) noexcept {};
-    virtual void on_message(proto::Request &message) noexcept {};
-    virtual void on_message(proto::Response &message) noexcept {};
+    virtual void on_message(proto::ClusterConfig &) noexcept {};
+    virtual void on_message(proto::Index &) noexcept {};
+    virtual void on_message(proto::IndexUpdate &) noexcept {};
+    virtual void on_message(proto::Request &) noexcept {};
+    virtual void on_message(proto::Response &) noexcept {};
 
     tx_size_ptr_t outgoing_buff;
     cluster_ptr_t cluster;

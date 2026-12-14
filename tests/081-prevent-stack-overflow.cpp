@@ -39,6 +39,7 @@ struct my_local_update_t : diff::advance::local_update_t {
 
     outcome::result<void> apply_impl(diff::apply_controller_t &controller, void *custom) const noexcept override {
         char buff[1024 * 100] = {0};
+        (void)buff;
         return parent_t::apply_impl(controller, custom);
     }
 };
@@ -206,7 +207,7 @@ void test_updates_intermixture() {
             return parent_t::operator()(diff, custom);
         }
 
-        int update_visits = 0;
+        std::size_t update_visits = 0;
     };
 
     struct F : fixture_t {

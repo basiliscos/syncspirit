@@ -53,9 +53,9 @@ TEST_CASE("cluster", "[model]") {
         REQUIRE(proto::get_devices_size(f) == 3);
         CHECK(proto::get_read_only(f) == false);
 
-        auto dS = (const proto::Device *){nullptr};
-        auto d1 = (const proto::Device *){nullptr};
-        auto d2 = (const proto::Device *){nullptr};
+        auto dS = static_cast<const proto::Device *>(nullptr);
+        auto d1 = static_cast<const proto::Device *>(nullptr);
+        auto d2 = static_cast<const proto::Device *>(nullptr);
 
         for (size_t i = 0; i < 3; ++i) {
             auto &d = proto::get_devices(f, i);

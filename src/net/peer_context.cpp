@@ -204,9 +204,9 @@ void ack_block(stack_ctx_t &stack, block_ack_context_t *io_ctx, bool unlock_bloc
 peer_context_t::peer_context_t(model::cluster_t &cluster_, model::sequencer_t &sequencer_, model::device_ptr_t peer_,
                                int64_t request_pool_, std::uint32_t outgoing_buffer_max_,
                                std::uint_fast32_t blocks_max_requested_, std::uint32_t advances_per_iteration_) noexcept
-    : cluster{cluster_}, sequencer{sequencer_}, peer{std::move(peer_)}, request_pool{request_pool_},
-      outgoing_buffer_max{outgoing_buffer_max_}, blocks_max_requested{blocks_max_requested_},
-      advances_per_iteration{advances_per_iteration_} {
+    : cluster{cluster_}, sequencer{sequencer_}, peer{std::move(peer_)}, outgoing_buffer_max{outgoing_buffer_max_},
+      blocks_max_requested{blocks_max_requested_}, advances_per_iteration{advances_per_iteration_},
+      request_pool{request_pool_} {
     rx_blocks_requested = 0;
     block_requests.resize(blocks_max_requested);
     outgoing_buffer.reset(new std::uint_fast32_t(0));
@@ -255,7 +255,6 @@ void peer_context_t::pull_next(stack_context_t &context) noexcept {
 OUTER:
     while (can_pull_more()) {
         if (block_iterator) {
-            auto file = block_iterator->get_source();
             if (*block_iterator) {
                 auto file_block = block_iterator->next();
                 auto fi = &block_iterator->get_source_folder();
@@ -599,7 +598,6 @@ void peer_context_t::on_cluster_update(stack_context_t &stack_ctx) noexcept {
                 auto folder_id = proto::get_folder(ctx->request);
                 auto folder = cluster.get_folders().by_id(folder_id);
                 bool enqueued = false;
-                bool reset = false;
                 if (folder) {
                     auto peer_folder = folder->get_folder_info(*peer);
                     if (peer_folder) {
@@ -734,7 +732,7 @@ void peer_context_t::on(const model::diff::modify::block_ack_t &diff, stack_cont
     }
 }
 
-auto peer_context_t::on(const model::diff::modify::mark_reachable_t &diff, stack_context_t &stack) noexcept -> pair_t {
+auto peer_context_t::on(const model::diff::modify::mark_reachable_t &diff, stack_context_t &) noexcept -> pair_t {
     auto &folder_id = diff.folder_id;
     auto &path = diff.path;
     auto folder = cluster.get_folders().by_id(folder_id);
@@ -747,7 +745,7 @@ auto peer_context_t::on(const model::diff::modify::mark_reachable_t &diff, stack
     return {file, folder_info};
 }
 
-auto peer_context_t::on(const model::diff::advance::advance_t &diff, stack_context_t &stack) noexcept -> pair_t {
+auto peer_context_t::on(const model::diff::advance::advance_t &diff, stack_context_t &) noexcept -> pair_t {
     auto folder = cluster.get_folders().by_id(diff.folder_id);
     if (folder && !folder->is_suspended()) {
         auto &self = *cluster.get_device();
@@ -755,7 +753,6 @@ auto peer_context_t::on(const model::diff::advance::advance_t &diff, stack_conte
         auto peer_folder = folder->get_folder_info(diff.peer_id);
         auto name = proto::get_name(diff.proto_local);
         auto local_file = local_folder->get_by_path(name);
-        auto peer_host = (model::presence_t *){nullptr};
         if (peer_folder) {
             auto name = proto::get_name(diff.proto_source);
             auto peer_file = peer_folder->get_by_path(name);
@@ -924,7 +921,7 @@ void peer_context_t::on(proto::Request &req, stack_context_t &stack_ctx) noexcep
     }
 }
 
-void peer_context_t::on(const hasher::message::digest_t &res, stack_context_t &stack_ctx) noexcept {
+void peer_context_t::on(hasher::message::digest_t &res, stack_context_t &stack_ctx) noexcept {
     auto peer_context = static_cast<peer_request_context_t *>(res.payload.context.get());
 
     auto block_hash = proto::get_hash(peer_context->request);

@@ -16,7 +16,6 @@ template <typename T> size_t generic_estimate(const T &object) {
 
 template <typename T> void encode_unsafe(const T &object, utils::bytes_view_t storage) {
     using coder_t = pp::message_coder<T>;
-    using skipper_t = pp::skipper<coder_t>;
     auto bytes = pp::bytes((std::byte *)storage.data(), storage.size());
     coder_t::template encode<pp::unsafe_mode>(object, bytes);
 }
@@ -89,9 +88,9 @@ std::size_t estimate(const IndexBase &object) { return generic_estimate(object);
 
 void encode(const IndexBase &object, utils::bytes_view_t dest) { encode_unsafe(object, dest); }
 
-int decode(utils::bytes_view_t bytes, Ping &dest) { return 0; }
+int decode(utils::bytes_view_t, Ping &) { return 0; }
 
-std::size_t estimate(const Ping &object) { return 0; }
+std::size_t estimate(const Ping &) { return 0; }
 
 void encode(const Ping &, utils::bytes_view_t) {}
 

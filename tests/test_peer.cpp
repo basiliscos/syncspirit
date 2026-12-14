@@ -13,9 +13,8 @@ using namespace syncspirit;
 using namespace syncspirit::test;
 
 test_peer_t::test_peer_t(config_t &config)
-    : r::actor_base_t{config}, auto_share(config.auto_share), coordinator(config.coordinator),
-      peer_device{config.peer_device}, cluster{config.cluster}, url(config.url),
-      peer_state{model::device_state_t::make_offline()} {
+    : r::actor_base_t{config}, auto_share(config.auto_share), coordinator(config.coordinator), cluster{config.cluster},
+      peer_device{config.peer_device}, url(config.url), peer_state{model::device_state_t::make_offline()} {
     auto id = fmt::format("test.peer.{}", url.c_str());
     log = utils::get_logger(id, true);
     assert(cluster);
@@ -169,7 +168,6 @@ void test_peer_t::process_block_requests() noexcept {
     };
     auto replies = net::payload::forwarded_messages_t();
     while (condition()) {
-        auto &req = in_requests.front();
         auto &res = out_responses.front();
         auto res_id = proto::get_id(res);
         auto code = proto::get_code(res);

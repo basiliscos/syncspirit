@@ -21,8 +21,7 @@ namespace outcome = boost::outcome_v2;
 
 struct folder_context_t : boost::intrusive_ref_counter<folder_context_t, boost::thread_safe_counter> {
     using generation_t = child_info_t::generation_t;
-    folder_context_t(model::folder_info_ptr_t local_folder, local_keeper::stack_t stack,
-                     const utils::path_base_t &initial_path) noexcept;
+    folder_context_t(model::folder_info_ptr_t local_folder, local_keeper::stack_t stack) noexcept;
 
     bool process_stack(stack_context_t &ctx) noexcept;
     bool is_done() const noexcept;

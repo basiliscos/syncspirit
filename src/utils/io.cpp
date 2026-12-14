@@ -130,7 +130,7 @@ auto io_stream_t::get_position() const noexcept -> outcome::result<offset_t> {
 }
 
 auto io_stream_t::set_position(offset_t value) noexcept -> outcome::result<void> {
-    if (lseek(fd, value, SEEK_SET) != value) {
+    if (lseek(fd, value, SEEK_SET) != static_cast<off_t>(value)) {
         auto ec = std::error_code{errno, std::system_category()};
         (void)const_cast<io_stream_t *>(this)->close();
         return ec;
@@ -150,11 +150,11 @@ auto io_stream_t::read_whole() noexcept -> outcome::result<bytes_t> {
     if (::read(fd, str.data(), sz) != sz) {
         return std::error_code{errno, std::system_category()};
     }
-    return std::move(str);
+    return str;
 }
 
 auto io_stream_t::read(unsigned char *ptr, std::size_t sz) noexcept -> outcome::result<void> {
-    if (::read(fd, ptr, sz) != sz) {
+    if (::read(fd, ptr, sz) != static_cast<ssize_t>(sz)) {
         return std::error_code{errno, std::system_category()};
     }
     return outcome::success();
@@ -163,14 +163,14 @@ auto io_stream_t::read(unsigned char *ptr, std::size_t sz) noexcept -> outcome::
 auto io_stream_t::read_bytes(offset_t sz) noexcept -> outcome::result<bytes_t> {
     auto str = utils::bytes_t();
     str.resize(sz);
-    if (::read(fd, str.data(), sz) != sz) {
+    if (::read(fd, str.data(), sz) != static_cast<ssize_t>(sz)) {
         return std::error_code{errno, std::system_category()};
     }
-    return std::move(str);
+    return str;
 }
 
 auto io_stream_t::write(unsigned const char *ptr, std::size_t sz) noexcept -> outcome::result<void> {
-    if (::write(fd, ptr, sz) != sz) {
+    if (::write(fd, ptr, sz) != static_cast<ssize_t>(sz)) {
         return std::error_code{errno, std::system_category()};
     }
     return outcome::success();

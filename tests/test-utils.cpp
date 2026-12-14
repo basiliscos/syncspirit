@@ -283,7 +283,8 @@ void apply_children(model::presence_t &initial, file_function_t fn) noexcept {
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     using queue_t = std::pmr::list<model::presence_t *>;
-    auto queue = queue_t{&initial};
+    auto queue = queue_t(allocator);
+    queue.push_back(&initial);
     while (!queue.empty()) {
         auto p = queue.front();
         queue.pop_front();

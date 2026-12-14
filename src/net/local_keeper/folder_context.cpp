@@ -87,7 +87,7 @@ auto make_context(model::folder_info_ptr_t local_folder, const utils::path_base_
     stack.push_front(complete_scan_t{partial});
     stack.push_front(unscanned_dir_t(path.detach(), presence, std::move(child), 0, recurse, false));
     auto ptr = folder_context_ptr_t();
-    ptr.reset(new folder_context_t(std::move(local_folder), std::move(stack), path.detach()));
+    ptr.reset(new folder_context_t(std::move(local_folder), std::move(stack)));
     return ptr;
 }
 
@@ -97,12 +97,11 @@ folder_context_ptr_t make_context(model::folder_info_ptr_t local_folder, unexami
         stack.emplace_back(std::move(item));
     }
     auto ptr = folder_context_ptr_t();
-    ptr.reset(new folder_context_t(std::move(local_folder), std::move(stack), {}));
+    ptr.reset(new folder_context_t(std::move(local_folder), std::move(stack)));
     return ptr;
 }
 
-folder_context_t::folder_context_t(model::folder_info_ptr_t local_folder_, local_keeper::stack_t stack_,
-                                   const utils::path_base_t &initial_path) noexcept
+folder_context_t::folder_context_t(model::folder_info_ptr_t local_folder_, local_keeper::stack_t stack_) noexcept
     : local_folder{local_folder_}, stack(std::move(stack_)) {
     log = utils::make_logger(fmt::format("net.f/{}", local_folder->get_folder()->get_id()));
     auto folder = local_folder->get_folder();
@@ -505,7 +504,7 @@ int folder_context_t::process(rehashed_incomplete_t &item, stack_context_t &ctx)
     return 1;
 }
 
-int folder_context_t::process(abort_hashing_t &item, stack_context_t &ctx) noexcept {
+int folder_context_t::process(abort_hashing_t &item, stack_context_t &) noexcept {
     auto it = stack.begin()++;
     if (it != stack.end()) {
         LOG_DEBUG(log, "aborted hashing of '{}'", item.path);
@@ -696,7 +695,6 @@ void folder_context_t::post_process(fs::task::scan_dir_t &task, stack_context_t 
                             ctx.local_update(std::move(file_data), folder_id);
                         }
                     } else {
-                        auto &target_stack = is_dir ? dirs_stack : stack;
                         dirs_stack.push_front(confirmed_deleted_t(child));
                     }
                 }
@@ -760,7 +758,7 @@ void folder_context_t::post_process(fs::task::segment_iterator_t &task, stack_co
     }
 }
 
-void folder_context_t::post_process(fs::task::remove_file_t &task, stack_context_t &ctx) noexcept {
+void folder_context_t::post_process(fs::task::remove_file_t &task, stack_context_t &) noexcept {
     auto &ec = task.ec;
     if (ec) {
         LOG_WARN(log, "(ignored) cannot remove '{}': {}", task.path, ec);
@@ -778,7 +776,6 @@ void folder_context_t::post_process(fs::task::rename_file_t &task, stack_context
     } else {
         auto &item = raname_ctx->item;
         auto &peer_file = *item.self;
-        auto peer = peer_file.get_device();
         auto &peer_folder = *local_folder->get_typed_sibling<model::folder_info_t>(peer_file.get_device());
         auto &sequencer = ctx.sequencer;
         auto diff =
@@ -805,9 +802,6 @@ int folder_context_t::schedule_hash(hash_base_t *item, stack_context_t &ctx) noe
     if (!blocks_limit) {
         return -1;
     }
-    auto folder = local_folder->get_folder();
-    auto folder_id = folder->get_id();
-    auto &ec = item->ec;
 
     auto total_blocks = item->total_blocks;
     auto block_size = item->block_size;
@@ -849,7 +843,6 @@ void folder_context_t::handle_scan_error(fs::task::scan_dir_t &task, stack_conte
         while (!queue.empty()) {
             auto presence = queue.front();
             queue.pop_front();
-            auto features = presence->get_features();
             auto &file = *static_cast<model::file_info_t *>(presence);
             auto diff = model::diff::cluster_diff_ptr_t();
             diff.reset(new model::diff::modify::mark_reachable_t(file, *local_fi, false));
