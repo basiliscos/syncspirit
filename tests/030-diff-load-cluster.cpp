@@ -256,7 +256,6 @@ TEST_CASE("loading cluster (folder info)", "[model]") {
 
     SECTION("via diff") {
         auto folders = diff::load::folder_infos_t::container_t();
-        auto key = fi->get_key();
         folders.emplace_back(fi->get_key(), db_fi);
         auto diff = diff::cluster_diff_ptr_t(new diff::load::folder_infos_t(std::move(folders)));
         REQUIRE(diff->apply(*controller, {}));

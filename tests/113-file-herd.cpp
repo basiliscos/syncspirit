@@ -206,7 +206,7 @@ struct fixture_t {
         CHECK(static_cast<r::actor_base_t *>(sup.get())->access<to::state>() == r::state_t::SHUT_DOWN);
     }
 
-    virtual void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept {}
+    virtual void main(const utils::poly_path_view_t &, const utils::allocator_t &) noexcept {}
 
     r::pt::time_duration timeout = r::pt::millisec{10};
     r::pt::time_duration retension_timeout = r::pt::millisec{15};
@@ -230,7 +230,7 @@ struct fixture_t {
 
 void test_fs() {
     struct F : fixture_t {
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &) noexcept override {
             create_directories(root_path / "a/b/c/d/e");
             await_events(4);
             REQUIRE(test::count_children(*local_folder) == 5);

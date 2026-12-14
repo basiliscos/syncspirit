@@ -13,7 +13,7 @@ using namespace syncspirit;
 using namespace syncspirit::test;
 
 test_peer_t::test_peer_t(config_t &config)
-    : r::actor_base_t{config}, auto_share(config.auto_share), coordinator(config.coordinator), cluster{config.cluster},
+    : r::actor_base_t{config}, auto_share(config.auto_share), cluster{config.cluster}, coordinator(config.coordinator),
       peer_device{config.peer_device}, url(config.url), peer_state{model::device_state_t::make_offline()} {
     auto id = fmt::format("test.peer.{}", url.c_str());
     log = utils::get_logger(id, true);

@@ -1230,8 +1230,6 @@ void test_db_migration_1_2() {
 }
 
 void test_db_migration_2_3() {
-    static constexpr auto folder_id = "1234-5678";
-
     struct F1 : fixture_t {
         void main() noexcept override {
             // clang-format off

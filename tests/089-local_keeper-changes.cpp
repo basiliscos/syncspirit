@@ -1060,7 +1060,6 @@ void test_scan_notification_unix() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         bool process_cmd(fs::task::scan_dir_t &task) noexcept override {
             if (task.notify) {
@@ -1091,7 +1090,6 @@ void test_kqueue_changes() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         void main(const utils::allocator_t &) noexcept override {
             auto impl = I::kqueue;
@@ -1127,7 +1125,6 @@ void test_dir_scan_errors() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         void main(const utils::allocator_t &) noexcept override {
             auto impl = GENERATE(I::inotify, I::kqueue, I::win32);
@@ -1285,8 +1282,6 @@ void test_read_file_errors_partial() {
             } else {
                 for (std::int32_t i = from, j = 0; j < task.block_count; ++i, ++j) {
                     using digest_t = hasher::payload::digest_t;
-                    auto bs = (j + 1 == task.block_count) ? task.last_block_size : task.block_size;
-                    auto off = task.offset + std::int64_t{task.block_size} * j;
                     auto data = as_owned_bytes(std::string(fs::block_sizes[0], 'a' + i));
                     auto tmp_addr = sup->get_registry_address();
                     auto dst_addr = target->get_address();
@@ -1327,7 +1322,7 @@ void test_read_file_errors_partial() {
         }
 
         std::uint32_t concurrency = 1;
-        std::uint32_t error_index = 0;
+        std::int32_t error_index = 0;
     };
     F().run();
 };
@@ -1350,8 +1345,6 @@ void test_read_file_error_recovery() {
             } else {
                 for (std::int32_t i = from, j = 0; j < task.block_count; ++i, ++j) {
                     using digest_t = hasher::payload::digest_t;
-                    auto bs = (j + 1 == task.block_count) ? task.last_block_size : task.block_size;
-                    auto off = task.offset + std::int64_t{task.block_size} * j;
                     auto data = as_owned_bytes(std::string(fs::block_sizes[0], 'a' + i));
                     auto tmp_addr = sup->get_registry_address();
                     auto dst_addr = target->get_address();
@@ -1418,7 +1411,7 @@ void test_read_file_error_recovery() {
         }
 
         std::uint32_t concurrency = 4;
-        std::uint32_t error_index = 0;
+        std::int32_t error_index = 0;
         std::uint32_t blocks_read = 0;
     };
     F().run();
@@ -1464,7 +1457,6 @@ void test_multi_folders_update() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         void main(const utils::allocator_t &) noexcept override {
             auto matcher = db::FileMatcher();
@@ -2058,7 +2050,6 @@ void test_renaming_simple() {
 
             SECTION("non-empty file") {
                 proto::set_type(file, FT::FILE);
-                auto data = as_bytes("12345");
                 auto data_h = utils::sha256_digest(as_bytes("12345")).value();
 
                 auto b = proto::BlockInfo();
@@ -2105,7 +2096,6 @@ void test_renaming_hierarchy() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using trigger_t = std::function<void()>;
 
         void main(const utils::allocator_t &) noexcept override {
             prepare(I::inotify);
@@ -2198,7 +2188,6 @@ void test_renaming_race() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using trigger_t = std::function<void()>;
         using rename_pair_t = std::pair<std::string_view, std::string_view>;
 
         void main(const utils::allocator_t &) noexcept override {
@@ -2673,7 +2662,6 @@ void test_renaming_to_ignored() {
             SECTION("empty file") { builder->local_update(folder_id, file).apply(*sup); }
 
             SECTION("non-empty file") {
-                auto data = as_bytes("12345");
                 auto data_h = utils::sha256_digest(as_bytes("12345")).value();
 
                 auto b = proto::BlockInfo();

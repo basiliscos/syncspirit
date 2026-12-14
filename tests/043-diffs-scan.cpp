@@ -21,7 +21,6 @@ TEST_CASE("scan_start, full", "[model]") {
     auto &devices = cluster->get_devices();
     devices.put(my_device);
 
-    auto &blocks_map = cluster->get_blocks();
     auto builder = diff_builder_t(*cluster);
     REQUIRE(builder.upsert_folder("f1", "some/path-1", "my-label-1").apply());
 
@@ -60,7 +59,6 @@ TEST_CASE("scan_start, partial", "[model]") {
     auto &devices = cluster->get_devices();
     devices.put(my_device);
 
-    auto &blocks_map = cluster->get_blocks();
     auto builder = diff_builder_t(*cluster);
     REQUIRE(builder.upsert_folder("f1", "some/path-1", "my-label-1").apply());
 
