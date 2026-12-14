@@ -120,7 +120,7 @@ struct fixture_t {
         create_dir_msg = &msg;
     }
 
-    virtual void on_exec(fs::message::foreign_executor_t &msg) { LOG_WARN(log, "on_exec() is not implemented"); }
+    virtual void on_exec(fs::message::foreign_executor_t &) { LOG_WARN(log, "on_exec() is not implemented"); }
 
     void run() noexcept {
         sequencer = make_sequencer(1234);
@@ -204,7 +204,7 @@ struct fixture_t {
         sup->do_process();
     }
 
-    virtual void main(const utils::allocator_t &allocator) noexcept {}
+    virtual void main(const utils::allocator_t &) noexcept {}
 
     std::int64_t files_scan_iteration_limit = 100;
     builder_ptr_t builder;
@@ -373,8 +373,6 @@ struct folder_fixture_t : fixture_t {
         static const constexpr size_t SZ = SHA256_DIGEST_LENGTH;
         LOG_DEBUG(log, "process_cmd(segment_iterator_t) {}", task.path);
         for (std::int32_t i = task.block_index, j = 0; j < task.block_count; ++i, ++j) {
-            auto bs = (j + 1 == task.block_count) ? task.last_block_size : task.block_size;
-            auto off = task.offset + std::int64_t{task.block_size} * j;
             REQUIRE(hashed_blocks.size());
             auto &data = hashed_blocks.front();
             auto tmp_addr = sup->get_registry_address();
@@ -401,7 +399,7 @@ struct folder_fixture_t : fixture_t {
         return false;
     }
 
-    virtual bool process_cmd(fs::task::noop_t &task) noexcept {
+    virtual bool process_cmd(fs::task::noop_t &) noexcept {
         LOG_DEBUG(log, "process_cmd(noop_t");
         return false;
     }
@@ -612,7 +610,6 @@ void test_ignoring_tmps() {
         void main(const utils::allocator_t &) noexcept override {
             using namespace std::chrono;
             using UT = fs::update_type_t;
-            using Clock = steady_clock;
 
             auto now = std::chrono::system_clock::now();
             auto seconds = std::chrono::system_clock::to_time_t(now);
@@ -786,7 +783,6 @@ void test_rescan() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         bool process_cmd(fs::task::scan_dir_t &task) noexcept override {
             ++dir_scans;
@@ -847,7 +843,6 @@ void test_skip_scan_known() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         bool process_cmd(fs::task::scan_dir_t &task) noexcept override {
             ++dir_scans;
@@ -921,7 +916,6 @@ void test_new_dir_refinement() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         bool process_cmd(fs::task::scan_dir_t &task) noexcept override {
             if (task.notify) {
@@ -989,7 +983,6 @@ void test_new_dir_without_refinement() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         void main(const utils::allocator_t &) noexcept override {
             auto impl = GENERATE(I::inotify, I::kqueue);
@@ -1020,7 +1013,6 @@ void test_remove_dir_refinement() {
     struct F : folder_fixture_t {
         using parent_t = folder_fixture_t;
         using parent_t::parent_t;
-        using child_info_t = fs::task::child_info_t;
 
         void main(const utils::allocator_t &) noexcept override {
             auto impl = GENERATE(I::inotify, I::kqueue, I::win32);

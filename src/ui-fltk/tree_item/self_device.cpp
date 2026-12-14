@@ -46,7 +46,7 @@ struct self_table_t final : static_table_t, db_info_viewer_t {
     using db_info_t = syncspirit::net::payload::db_info_response_t;
 
     self_table_t(main_window_t *owner_, self_device_t *tree_node_, int x, int y, int w, int h)
-        : parent_t(x, y, w, h), owner{owner_}, tree_node{tree_node_}, db_info_guard(nullptr) {
+        : parent_t(x, y, w, h), owner{owner_}, db_info_guard(nullptr), tree_node{tree_node_} {
 
         auto v = OPENSSL_VERSION_NUMBER;
         // clang-format off

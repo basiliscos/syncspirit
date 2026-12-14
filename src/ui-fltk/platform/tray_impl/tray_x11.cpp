@@ -18,11 +18,10 @@
 #include <FL/Fl_Menu_Button.H>
 #include <FL/Fl_Button.H>
 #include "FL/Fl_Window.H"
-#include <chrono>
 
 namespace syncspirit::fltk {
 
-static void cb_mouse_click(Fl_Widget *w, void *data) {
+static void cb_mouse_click(Fl_Widget *, void *data) {
     auto tray_widget = reinterpret_cast<tray_x11_t *>(data);
     auto button = Fl::event_button();
     if (button == FL_RIGHT_MOUSE) {
@@ -117,7 +116,6 @@ static void x11_event_poller(int, void *data) {
 }
 
 tray_x11_t *tray_x11_t::init(app_supervisor_t &sup) noexcept {
-    using clock_t = std::chrono::high_resolution_clock;
     using tray_window_guard_t = std::unique_ptr<tray_window_t>;
 
     auto display = fl_display;

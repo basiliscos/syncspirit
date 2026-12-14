@@ -448,10 +448,7 @@ struct base_table_t : syncspirit::fltk::static_table_t {
                 }
                 return r;
             }
-            void reset() override {
-                auto &container = static_cast<base_table_t &>(this->container);
-                input->value(true);
-            }
+            void reset() override { input->value(true); }
             bool store(void *data) override {
                 auto ctx = reinterpret_cast<ctx_t *>(data);
                 db::set_disable_temp_indexes(ctx->folder, input->value());
@@ -881,7 +878,7 @@ struct tabs_container_t final : contentable_t<Fl_Tabs> {
         end();
     }
 
-    void make_tabs(model::folder_ptr_t f, model::folder_info_ptr_t fi) {
+    void make_tabs(model::folder_ptr_t, model::folder_info_ptr_t) {
         clear();
         fl_open_display();
         int tx, ty, tw, th;

@@ -236,7 +236,7 @@ void test_forget_to_commit_other_thread() {
 
             struct V : diff::cluster_visitor_t {
                 MDBX_txn *txn;
-                outcome::result<void> operator()(const load::commit_t &diff, void *custom) noexcept {
+                outcome::result<void> operator()(const load::commit_t &diff, void *) noexcept {
                     auto msg = static_cast<db_actor_t::commit_message_t *>(diff.commit_message.get());
                     txn = msg->payload.txn.txn;
                     return outcome::success();
@@ -743,7 +743,6 @@ void test_remote_copy() {
                 .apply(*sup);
 
             auto folder = cluster->get_folders().by_id(folder_id);
-            auto folder_my = folder->get_folder_info(*my_device);
             auto folder_peer = folder->get_folder_info(*peer_device);
 
             SECTION("file without blocks") {

@@ -28,7 +28,7 @@ static void cb_quit(Fl_Widget *, void *data) {
     sup.do_shutdown();
 }
 
-static void on_net_start(Fl_Widget *widget, void *data) {
+static void on_net_start(Fl_Widget *, void *data) {
     auto tray_widget = reinterpret_cast<tray_impl_t *>(data);
     auto &sup = tray_widget->sup;
     auto log = sup.get_logger();
@@ -36,7 +36,7 @@ static void on_net_start(Fl_Widget *widget, void *data) {
     sup.send_model<net::payload::start_services_t>();
 }
 
-static void on_net_stop(Fl_Widget *widget, void *data) {
+static void on_net_stop(Fl_Widget *, void *data) {
     auto tray_widget = reinterpret_cast<tray_impl_t *>(data);
     auto &sup = tray_widget->sup;
     auto log = sup.get_logger();
@@ -44,7 +44,7 @@ static void on_net_stop(Fl_Widget *widget, void *data) {
     sup.send_model<net::payload::stop_services_t>();
 }
 
-static void on_net_restart(Fl_Widget *widget, void *data) {
+static void on_net_restart(Fl_Widget *, void *data) {
     auto tray_widget = reinterpret_cast<tray_impl_t *>(data);
     auto &sup = tray_widget->sup;
     auto log = sup.get_logger();
@@ -57,7 +57,7 @@ tray_impl_t::tray_impl_t(app_supervisor_t &sup_) noexcept : sup{sup_} {
     menu_items.push_back({"Start networking", 0, on_net_start, this, 0, 0, 0, 14, 0});
     menu_items.push_back({"Restart networking", 0, on_net_restart, this, 0, 0, 0, 14, 0});
     menu_items.push_back({"Quit", 0, cb_quit, this, 0, 0, 0, 14, 0});
-    menu_items.push_back({nullptr});
+    menu_items.push_back({nullptr, 0, nullptr, nullptr, 0, 0, 0, 0, 0});
 
     traffic_image = sup.load_image(traffic_icon_path_);
     offline_image = sup.load_image(offline_icon_path_);

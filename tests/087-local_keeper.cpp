@@ -93,7 +93,7 @@ struct fixture_t {
     using builder_ptr_t = std::unique_ptr<diff_builder_t>;
 
     fixture_t(bool auto_launch_ = true) noexcept
-        : path_guard{unique_path()}, auto_launch{auto_launch_}, metadata_comparator(0, true, true, true) {
+        : path_guard{unique_path()}, metadata_comparator(0, true, true, true), auto_launch{auto_launch_} {
         mediator = new fs::updates_mediator_t(pt::microseconds{1});
     }
 
@@ -194,8 +194,6 @@ struct fixture_t {
         launch_hasher();
         sup->do_process();
 
-        auto fs_config = config::fs_config_t{3600, 10};
-
         if (auto_launch) {
             launch_target();
         }
@@ -274,7 +272,6 @@ void test_simple() {
         void main(const utils::allocator_t &allocator) noexcept override {
             sys::error_code ec;
             auto &blocks = cluster->get_blocks();
-            auto my_short_id = my_device->device_id().get_uint();
             SECTION("root folder errors") {
                 auto dir_path = path_guard.get_view(allocator) / "some-dir";
                 folder->set_path(dir_path.detach());
@@ -447,7 +444,7 @@ void test_simple() {
 
 void test_startup() {
     struct F : fixture_t {
-        void main(const utils::allocator_t &allocator) noexcept override {
+        void main(const utils::allocator_t &) noexcept override {
             CHECK(metadata_comparator_updates == 0);
             sup->send<syncspirit::model::payload::local_ready_t>(sup->get_address());
             sup->do_process();
@@ -501,7 +498,6 @@ void test_no_changes() {
         void main(const utils::allocator_t &allocator) noexcept override {
             sys::error_code ec;
             auto &blocks = cluster->get_blocks();
-            auto my_short_id = my_device->device_id().get_uint();
             auto folder_id = folder->get_id();
 
             auto v = proto::Vector();
@@ -675,7 +671,6 @@ void test_deleted() {
 
             auto root_path = path_guard.get_view(allocator);
             sys::error_code ec;
-            auto &blocks = cluster->get_blocks();
             auto my_short_id = my_device->device_id().get_uint();
 
             auto v = proto::Vector();
@@ -804,8 +799,6 @@ void test_deleted() {
                 CHECK(paths == expected);
             }
             SECTION("order of deletion (2)") {
-                auto file_type = GENERATE(0, 1);
-
                 auto pr_file = proto::FileInfo{};
                 proto::set_type(pr_file, proto::FileInfoType::DIRECTORY);
                 proto::set_deleted(pr_file, false);
@@ -1271,7 +1264,6 @@ void test_partial_scan() {
     struct F : fixture_t {
         void main(const utils::allocator_t &allocator) noexcept override {
             auto root_path = path_guard.get_view(allocator);
-            auto my_short_id = my_device->device_id().get_uint();
             auto dir_1 = root_path / L"а/б/в";
             auto dir_2 = root_path / L"x/y/z";
             auto file_1 = dir_1 / L"файл-1.bin";
@@ -1408,7 +1400,6 @@ void test_scan_errors() {
                     auto d1_path = dir_path.get_parent();
                     create_directories(dir_path);
 
-                    auto perms = permissions(d1_path);
                     chmod(d1_path, 0);
 
                     builder->scan_start(folder->get_id()).apply(*sup);
@@ -1774,7 +1765,6 @@ void test_incomplete() {
 
             auto root_path = path_guard.get_view(allocator);
             auto sha256 = peer_device->device_id().get_sha256();
-            auto block_sz = fs::block_sizes[0];
             auto path = root_path / L"файл.syncspirit-tmp";
 
             auto pr_file = proto::FileInfo{};
@@ -2060,7 +2050,6 @@ void test_importing() {
             auto modified_s = std::int64_t{1234567890};
             auto sha256 = peer_device->device_id().get_sha256();
             SECTION("regular file") {
-                auto block_sz = fs::block_sizes[0];
                 auto path = root_path / L"файл";
 
                 auto pr_file = proto::FileInfo{};
@@ -2225,14 +2214,13 @@ void test_importing() {
 }
 
 void test_concurrency() {
-    static constexpr std::uint_fast32_t N = 5;
-    static constexpr auto M = constants::diffs_batch;
+    static constexpr int N = 5;
+    static constexpr int M = static_cast<int>(constants::diffs_batch);
 
     struct F : fixture_t {
 
         void on_model_update(model::message::model_update_t &msg) noexcept override {
             struct V final : model::diff::cluster_visitor_t {
-                using parent_t = model::diff::cluster_visitor_t;
                 V(int *ptr_) : ptr{ptr_} {}
 
                 outcome::result<void> operator()(const model::diff::load::interrupt_t &diff,
@@ -2255,7 +2243,7 @@ void test_concurrency() {
                 auto dir_name = std::string_view(&letter, 1);
                 auto dir_path = root_path / "sub-dir" / dir_name;
                 create_directories(dir_path);
-                for (std::uint_fast32_t j = 0; j < M; ++j) {
+                for (int j = 0; j < M; ++j) {
                     auto file_name = fmt::format("{:03}.bin", j);
                     auto file_path = dir_path / file_name;
                     write_file(file_path, "");

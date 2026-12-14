@@ -180,7 +180,6 @@ void file_table_t::refresh() {
         auto device_str = std::pmr::string(allocator);
         for (auto &it : devices) {
             auto &peer = *it.item;
-            auto &peer_id = peer.device_id();
             if (peer.device_id().get_uint() == device_id) {
                 fmt::format_to(std::back_inserter(device_str), "{}, {}", peer.get_name(), device_short);
                 break;

@@ -54,10 +54,6 @@ error_ptr_t non_negative_integer_t::validate_value() noexcept {
     }
     assert(ec == std::errc());
 
-    if (r < 0) {
-        return error_ptr_t(new std::string("not a non-negative number"));
-    }
-
     // all ok
     native_value = static_cast<std::uint64_t>(r);
     return {};
@@ -104,8 +100,7 @@ static std::string _to_str(const utils::path_t &p) { return std::string(p.get_fu
 
 path_t::path_t(std::string label, std::string explanation, const utils::path_t &value,
                const utils::path_t &default_value, property_kind_t kind)
-    : property_t(std::move(label), std::move(explanation), std::move(_to_str(value)), std::move(_to_str(default_value)),
-                 kind) {}
+    : property_t(std::move(label), std::move(explanation), _to_str(value), _to_str(default_value), kind) {}
 
 utils::path_t path_t::convert() noexcept { return utils::path_t::make_native(value); }
 

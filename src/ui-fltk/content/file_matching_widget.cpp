@@ -149,7 +149,6 @@ struct file_matching_widget_t::table_t final : contentable_t<Fl_Table> {
     void forget_controls() noexcept { controls.clear(); }
 
     Fl_Check_Button *make_ignore_case(const model::file_matcher_t &item, int row) noexcept {
-        static constexpr auto P = CELL_PADDING;
         int x, y, w, h;
         find_cell(CONTEXT_TABLE, row, 1, x, y, w, h);
         auto input = new Fl_Check_Button(x, y, w, h);
@@ -481,7 +480,7 @@ struct file_matching_widget_t::table_t final : contentable_t<Fl_Table> {
         init_sizes();
     }
 
-    void update_col_widths(int x, int y, int w, int h) noexcept {
+    void update_col_widths(int, int, int, int) noexcept {
         auto w0 = std::max(60, col_width(0));
         auto w1 = 80;
         auto w2 = 20;
@@ -568,7 +567,6 @@ struct file_matching_widget_t::table_t final : contentable_t<Fl_Table> {
 file_matching_widget_t::file_matching_widget_t(folder_widget_t &container_, int x, int y, int w, int h)
     : parent_t(x, y, w, h), container{container_} {
     auto top_row = 40;
-    using M = model::file_match_t;
 
     box(FL_FLAT_BOX);
 

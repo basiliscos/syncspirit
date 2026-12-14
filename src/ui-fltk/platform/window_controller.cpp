@@ -11,15 +11,9 @@ using namespace syncspirit::fltk;
 
 window_controller_impl_t::window_controller_impl_t(main_window_t *main_window_) noexcept : main_window{main_window_} {}
 
-void window_controller_impl_t::show() noexcept {
-    using parent_t = typename main_window_t::parent_t;
-    main_window->parent_t::show();
-}
+void window_controller_impl_t::show() noexcept { main_window->parent_t::show(); }
 
-void window_controller_impl_t::hide() noexcept {
-    using parent_t = typename main_window_t::parent_t;
-    main_window->parent_t::hide();
-}
+void window_controller_impl_t::hide() noexcept { main_window->parent_t::hide(); }
 
 window_controller_t::window_controller_t(main_window_t *main_window) noexcept {
 #if defined(SYNCSPIRIT_FLTK_WIN32)

@@ -97,7 +97,7 @@ static void on_hide_to_tray(Fl_Widget *widget, void *) {
 }
 
 menu_t::menu_t(app_supervisor_t &supervisor_, int x, int y, int w, int h)
-    : supervisor{supervisor_}, parent_t(x, y, w, h) {
+    : parent_t(x, y, w, h), supervisor{supervisor_} {
     add_item("&File", 0, 0, 0, FL_SUBMENU);
     add_item("Network", 0, 0, 0, FL_SUBMENU);
     add_item("Stop", 0, on_net_stop);

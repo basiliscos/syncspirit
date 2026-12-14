@@ -79,6 +79,7 @@ struct prober_t {
 #endif
 
     constexpr bool is_available(std::string_view utf8) const noexcept {
+        (void)utf8;
 #ifdef _WIN32
         if (dc && font) {
             wchar_t buff[16];
