@@ -637,7 +637,7 @@ void file_info_t::commit(void *custom) noexcept {
     auto sz_diff = sz - reported_sz;
 
     auto new_entity = entity->statistics.entities == 0;
-    auto new_presence = statistics.entities == 0;
+    auto new_presence = statistics.presences == 0;
 
     auto entity_best = (file_info_t *)(this);
     auto prev_best = entity->get_best();
@@ -673,8 +673,8 @@ void file_info_t::commit(void *custom) noexcept {
     auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - reported_entity_sz : 0;
     auto availability = (is_locally_available() && is_local() ? 1 : 0);
     auto availability_diff = availability - reported_available;
-    auto delta = file_diff_t{.entity_diff = entity_sz_diff,
-                             .presence_diff = sz_diff,
+    auto delta = file_diff_t{.entity_sz_diff = entity_sz_diff,
+                             .presence_sz_diff = sz_diff,
                              .max_sequence = max_sequence,
                              .best_presence = entity_best,
                              .entity_new = new_entity,
@@ -727,9 +727,9 @@ void file_info_t::commit_removal() noexcept {
         }
     }
 
-    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_entities;
-    auto delta = file_diff_t{.entity_diff = best_changed ? new_best->get_size() - sz : 0,
-                             .presence_diff = -sz,
+    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_presences;
+    auto delta = file_diff_t{.entity_sz_diff = best_changed ? new_best->get_size() - sz : 0,
+                             .presence_sz_diff = -sz,
                              .max_sequence = max_sequence,
                              .best_presence = new_best,
                              .entity_new = false,

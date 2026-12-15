@@ -25,7 +25,7 @@ template <> struct StringMaker<presence_stats_t> {
     static std::string convert(const presence_stats_t &value) {
         return fmt::format("p[{}{}{}] {}/{}, seq.: {}, cluster: {}, avail: {} ", (value.own_available_flag ? "A" : "-"),
                            (value.own_cluster_flag ? "C" : "-"), (value.own_outdated_flag ? "O" : "-"), value.size,
-                           value.entities, value.max_sequence, value.cluster_entities, value.available_entities);
+                           value.presences, value.max_sequence, value.cluster_presences, value.available_presences);
     }
 };
 } // namespace Catch
@@ -511,6 +511,39 @@ TEST_CASE("entity/presense stats", "[model]") {
         REQUIRE(local_folder->get_stats() == mk_stats(250, 3, 3, 3, 2, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
     }
+#if 0
+    SECTION("removal") {
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 0, 0, 0, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 0});
+
+        auto d = mk_local_file("d");
+        REQUIRE(d->get_entity()->get_best() == d.get());
+        REQUIRE(d->get_stats() == mk_stats(0, 1, 1, 1, 0));
+        REQUIRE(d->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 1, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
+
+        auto f = mk_local_file("d/f", 100, FT::FILE);
+        REQUIRE(f->get_entity()->get_best() == f.get());
+        REQUIRE(f->get_stats() == mk_stats(100, 2, 1, 1, 0));
+        REQUIRE(f->get_entity()->get_stats() == es_t{100, 1});
+        REQUIRE(d->get_stats() == mk_stats(100, 2, 2, 2, 0));
+        REQUIRE(d->get_entity()->get_stats() == es_t{100, 2});
+        REQUIRE(local_folder->get_stats() == mk_stats(100, 2, 2, 2, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{100, 2});
+
+        f->forget_presence();
+        REQUIRE(d->get_entity()->get_best() == d.get());
+        REQUIRE(d->get_stats() == mk_stats(0, 2, 1, 1, 0));
+        REQUIRE(d->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 2, 1, 1, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
+
+        d->forget_presence();
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 2, 0, 0, 0, F::none));
+        REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 0});
+    }
+#endif
 }
 
 int _init() {
