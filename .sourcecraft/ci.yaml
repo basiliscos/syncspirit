@@ -165,7 +165,7 @@ tasks:
           #- conan install -r conancenter --tool-requires=b2/5.5.3 -o "&:use_cxx_env=True" --build="&"
           - conan graph info . -u -s build_type=Release -o '&:shared=True' --format=json | jq -er 'first(.graph.nodes[].ref | select(startswith("b2/")) | split("#")[0])'
           - B2_REF=$(conan graph info . -u -s build_type=Release -o '&:shared=True' --format=json | jq -er 'first(.graph.nodes[].ref | select(startswith("b2/")) | split("#")[0])')
-          - echo "going to install b2: $B2_REF"
+          - 'echo "going to install b2: $B2_REF"'
           - conan install -r conancenter --tool-requires="$B2_REF" -o "&:use_cxx_env=True" --build="&"
           - wget https://mirror.yandex.ru/mirrors/gnu/gcc/gcc-14.3.0/gcc-14.3.0.tar.xz
           - tar -xf gcc-14.3.0.tar.xz
