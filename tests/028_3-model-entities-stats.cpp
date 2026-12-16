@@ -511,7 +511,6 @@ TEST_CASE("entity/presense stats", "[model]") {
         REQUIRE(local_folder->get_stats() == mk_stats(250, 3, 3, 3, 2, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
     }
-#if 0
     SECTION("removal") {
         REQUIRE(local_folder->get_stats() == mk_stats(0, 0, 0, 0, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 0});
@@ -543,7 +542,6 @@ TEST_CASE("entity/presense stats", "[model]") {
         REQUIRE(local_folder->get_stats() == mk_stats(0, 2, 0, 0, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 0});
     }
-#endif
 }
 
 int _init() {

@@ -626,7 +626,7 @@ void file_info_t::commit(void *custom) noexcept {
 
     auto reported_sz = std::int64_t{0};
     auto reported_entity_sz = std::int64_t{0};
-    auto reported_available = std::int32_t{statistics.own_available_flag ? 1 : 0};
+    auto reported_available = static_cast<std::int8_t>(statistics.own_available_flag ? 1 : 0);
     if (features & F::file) {
         reported_sz = statistics.size;
         reported_entity_sz = entity->statistics.size;
@@ -636,8 +636,8 @@ void file_info_t::commit(void *custom) noexcept {
     auto sz = get_size();
     auto sz_diff = sz - reported_sz;
 
-    auto new_entity = entity->statistics.entities == 0;
-    auto new_presence = statistics.presences == 0;
+    auto entity_diff = static_cast<std::int8_t>(entity->statistics.entities == 0 ? 1 : 0);
+    auto presence_diff = static_cast<std::int8_t>(statistics.presences == 0 ? 1 : 0);
 
     auto entity_best = (file_info_t *)(this);
     auto prev_best = entity->get_best();
@@ -671,14 +671,14 @@ void file_info_t::commit(void *custom) noexcept {
     }
 
     auto entity_sz_diff = (local_best || (prev_best == this)) ? sz - reported_entity_sz : 0;
-    auto availability = (is_locally_available() && is_local() ? 1 : 0);
-    auto availability_diff = availability - reported_available;
+    auto availability = static_cast<std::int8_t>(is_locally_available() && is_local() ? 1 : 0);
+    auto availability_diff = static_cast<std::int8_t>(availability - reported_available);
     auto delta = file_diff_t{.entity_sz_diff = entity_sz_diff,
                              .presence_sz_diff = sz_diff,
                              .max_sequence = max_sequence,
                              .best_presence = entity_best,
-                             .entity_new = new_entity,
-                             .presence_new = new_presence,
+                             .entity_diff = entity_diff,
+                             .presence_diff = presence_diff,
                              .entity_new_best = local_best,
                              .availability = availability_diff};
 
@@ -694,46 +694,68 @@ void file_info_t::commit_removal() noexcept {
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
     auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
     assert(entity);
-
     auto sz = get_size();
-    auto new_best = (file_info_t *)(nullptr);
+
+    auto entity_best = entity->get_best();
+    auto &best_version = entity_best->get_version();
+    auto local_best = best_version.identical_to(version);
     auto &presences = entity->get_presences();
-    for (auto &p : presences) {
-        if (p != this) {
-            auto candidate = static_cast<file_info_t *>(p.get());
-            if (!new_best) {
-                new_best = candidate;
-            } else {
-                auto r = model::compare(*new_best, *candidate, utils::default_comparator);
-                if (r < 0) {
+    auto new_best = (file_info_t *)(nullptr);
+
+    auto reported_entity_sz = std::int64_t{0};
+    if (features & F::file) {
+        reported_entity_sz = entity->statistics.size;
+    }
+
+    if (entity_best == this && presences.size() > 1) {
+        for (auto &p : presences) {
+            if (p != this) {
+                auto candidate = static_cast<file_info_t *>(p.get());
+                if (!new_best) {
                     new_best = candidate;
+                    continue;
                 }
+                if (!new_best) {
+                    new_best = candidate;
+                } else {
+                    auto r = model::compare(*new_best, *candidate, utils::default_comparator);
+                    if (r < 0) {
+                        new_best = candidate;
+                    }
+                }
+            }
+        }
+    }
+
+    auto updated = entity_t::changed_devices_t(allocator);
+    auto best_changed = new_best && !local_best;
+    if (new_best) {
+        auto &new_best_version = new_best->get_version();
+        for (auto &p : presences) {
+            auto f = static_cast<file_info_t *>(p.get());
+            if (f->get_version().identical_to(new_best_version)) {
+                updated.emplace_back(f->get_device());
             }
         }
     }
 
     auto outdated = entity_t::changed_devices_t(allocator);
-    outdated.push_back(device);
-    auto updated = entity_t::changed_devices_t(allocator);
-    auto best_changed = new_best && entity->is_best(*this) && !new_best->get_version().identical_to(version);
-    if (best_changed) {
-        for (auto &p : presences) {
-            if (p != this) {
-                auto f = static_cast<file_info_t *>(p.get());
-                if (f->get_version().identical_to(new_best->get_version())) {
-                    updated.push_back(f->get_device());
-                }
-            }
-        }
+    if (local_best) {
+        outdated.push_back(device);
     }
 
-    auto availability = (is_locally_available() && is_local() ? 1 : 0) - statistics.available_presences;
-    auto delta = file_diff_t{.entity_sz_diff = best_changed ? new_best->get_size() - sz : 0,
+    auto available = is_locally_available() && is_local() && statistics.available_presences ? 1 : 0;
+    auto availability = static_cast<std::int8_t>(-1 * available);
+    auto presence_diff = static_cast<std::int8_t>(statistics.presences == 0 ? 0 : -1);
+    auto entity_affected = (presences.size() == 1) || (local_best && (entity_best == this));
+    auto entity_sz_diff = !entity_affected ? 0 : new_best ? new_best->get_size() - sz : -sz;
+    auto entity_diff = static_cast<std::int8_t>(presences.size() == 1 && entity->statistics.entities ? -1 : 0);
+    auto delta = file_diff_t{.entity_sz_diff = entity_sz_diff,
                              .presence_sz_diff = -sz,
                              .max_sequence = max_sequence,
-                             .best_presence = new_best,
-                             .entity_new = false,
-                             .presence_new = false,
+                             .best_presence = new_best ? new_best : entity_best,
+                             .entity_diff = entity_diff,
+                             .presence_diff = presence_diff,
                              .entity_new_best = true,
                              .availability = availability};
     entity->push_stats(delta, *this, outdated, updated, nullptr);

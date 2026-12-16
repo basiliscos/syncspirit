@@ -135,6 +135,7 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
         p->statistics.apply(diff);
         assert(p->statistics.size >= 0);
         assert(p->statistics.cluster_presences <= p->statistics.presences);
+        assert(p->statistics.cluster_presences >= 0);
         e->notify_update(custom);
         e = e->parent;
         p = p->parent;
@@ -142,8 +143,8 @@ void entity_t::push_stats(const file_diff_t &diff, presence_t &presence, const c
     if (diff.entity_new_best && parent) {
         best = diff.best_presence;
     }
-
     if (presence.features & F::file) {
+        assert(presence.statistics.available_presences >= 0);
         assert(presence.statistics.available_presences <= 1);
         assert(presence.statistics.presences <= 1);
         assert(presence.statistics.cluster_presences <= 1);

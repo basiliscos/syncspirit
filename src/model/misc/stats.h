@@ -16,10 +16,10 @@ struct file_diff_t {
     std::int64_t presence_sz_diff = 0;
     std::int64_t max_sequence = 0;
     file_info_t *best_presence = nullptr;
-    bool entity_new = false;
-    bool presence_new = false;
-    bool entity_new_best = false;
-    int availability = 0;
+    std::int8_t entity_diff = false;
+    std::int8_t presence_diff = false;
+    std::int8_t entity_new_best = false;
+    std::int8_t availability = 0;
 };
 
 struct entity_stats_t {
@@ -30,9 +30,7 @@ struct entity_stats_t {
 
     inline void apply(const file_diff_t &diff) noexcept {
         size += diff.entity_sz_diff;
-        if (diff.entity_new) {
-            ++entities;
-        }
+        entities += diff.entity_diff;
     }
 };
 
@@ -58,10 +56,8 @@ struct presence_stats_t {
 
     inline void apply(const file_diff_t &diff) noexcept {
         size += diff.presence_sz_diff;
+        presences += diff.presence_diff;
         max_sequence = std::max(max_sequence, diff.max_sequence);
-        if (diff.presence_new) {
-            ++presences;
-        }
         available_presences += diff.availability;
         assert(available_presences >= 0);
         assert(available_presences <= presences);
