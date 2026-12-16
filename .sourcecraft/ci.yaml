@@ -163,15 +163,10 @@ tasks:
           - conan profile detect
           # - echo "going to install custom b2/5.6.1"
           #- conan install -r conancenter --tool-requires=b2/5.5.3 -o "&:use_cxx_env=True" --build="&"
-          - conan install -r conancenter --tool-requires=b2/5.6.1 -o "&:use_cxx_env=True" --build="&"
-          # - git clone https://github.com/bfgroup/b2.git
-          # - cd b2
-          # - git checkout 5.5.3
-          # - ./bootstrap.sh
-          # - ./b2 install --prefix=$HOME/b2
-          # - cd ..
-          # - b2 --version
-          # - wget https://ftp.gnu.org/gnu/gcc/gcc-14.3.0/gcc-14.3.0.tar.xz
+          - conan graph info . -u -s build_type=Release -o '&:shared=True' --format=json | jq -er 'first(.graph.nodes[].ref | select(startswith("b2/")) | split("#")[0])'
+          - B2_REF=$(conan graph info . -u -s build_type=Release -o '&:shared=True' --format=json | jq -er 'first(.graph.nodes[].ref | select(startswith("b2/")) | split("#")[0])')
+          - echo "going to install b2: $B2_REF"
+          - conan install -r conancenter --tool-requires="$B2_REF" -o "&:use_cxx_env=True" --build="&"
           - wget https://mirror.yandex.ru/mirrors/gnu/gcc/gcc-14.3.0/gcc-14.3.0.tar.xz
           - tar -xf gcc-14.3.0.tar.xz
           - cd gcc-14.3.0
