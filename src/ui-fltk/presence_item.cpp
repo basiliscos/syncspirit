@@ -319,12 +319,12 @@ void presence_item_t::update_label() {
     auto is_folder = !entity.get_parent();
     auto has_children = entity.get_children().size() > 0;
     // if (features & (F::directory | F::folder)) {
-    if (is_folder || has_children) {
+    if (presence && (is_folder || has_children)) {
         auto p = presence ? presence : entity.get_best();
         auto &ps = p->get_stats();
         auto &es = entity.get_stats();
         auto has_size = ps.size || is_folder;
-        if (es.entities && has_size && (ps.cluster_presences != es.entities)) {
+        if (has_size && (ps.cluster_presences != es.entities)) {
             double share = (100.0 * ps.cluster_presences) / es.entities;
             fmt::format_to(it, " ({}{:.2f}%)", symbols::synchronizing, share);
         }
