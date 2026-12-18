@@ -731,10 +731,14 @@ void file_info_t::commit_removal() noexcept {
     auto best_changed = new_best && !local_best;
     if (new_best) {
         auto &new_best_version = new_best->get_version();
-        for (auto &p : presences) {
-            auto f = static_cast<file_info_t *>(p.get());
-            if (f->get_version().identical_to(new_best_version)) {
-                updated.emplace_back(f->get_device());
+        if (!new_best_version.identical_to(best_version)) {
+            for (auto &p : presences) {
+                if (p != this) {
+                    auto f = static_cast<file_info_t *>(p.get());
+                    if (f->get_version().identical_to(new_best_version)) {
+                        updated.emplace_back(f->get_device());
+                    }
+                }
             }
         }
     }

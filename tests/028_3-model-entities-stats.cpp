@@ -511,7 +511,7 @@ TEST_CASE("entity/presense stats", "[model]") {
         REQUIRE(local_folder->get_stats() == mk_stats(250, 3, 3, 3, 2, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{250, 3});
     }
-    SECTION("removal") {
+    SECTION("removal (1)") {
         REQUIRE(local_folder->get_stats() == mk_stats(0, 0, 0, 0, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 0});
 
@@ -541,6 +541,44 @@ TEST_CASE("entity/presense stats", "[model]") {
         d->forget_presence();
         REQUIRE(local_folder->get_stats() == mk_stats(0, 2, 0, 0, 0, F::none));
         REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 0});
+    }
+    SECTION("removal (2)") {
+        auto d_p = mk_peer_file("d");
+        REQUIRE(d_p->get_entity()->get_best() == d_p.get());
+        REQUIRE(d_p->get_stats() == mk_stats(0, 1, 1, 1, 0));
+        REQUIRE(d_p->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(peer_folder->get_stats() == mk_stats(0, 1, 1, 1, 0, F::none));
+        REQUIRE(peer_folder->get_entity()->get_stats() == es_t{0, 1});
+
+        auto d_proto = d_p->as_proto(true);
+        proto::set_sequence(d_proto, sequence++);
+        auto d_l = file_info_t::create(sequencer->next_uuid(), d_proto, local_folder).value();
+        local_folder->add_file(*d_l);
+        d_l->commit({});
+        REQUIRE(d_l->get_entity()->is_best(*d_p));
+        REQUIRE(d_l->get_entity()->is_best(*d_l));
+        REQUIRE(d_l->get_stats() == mk_stats(0, 2, 1, 1, 0));
+        REQUIRE(d_l->get_entity()->get_stats() == es_t{0, 1});
+        REQUIRE(local_folder->get_stats() == mk_stats(0, 2, 1, 1, 0, F::none));
+        REQUIRE(peer_folder->get_stats() == mk_stats(0, 1, 1, 1, 0, F::none));
+        REQUIRE(peer_folder->get_entity()->get_stats() == es_t{0, 1});
+
+        SECTION("forget peer folder") {
+            peer_folder->clear();
+            REQUIRE(d_l->get_entity()->is_best(*d_l));
+            REQUIRE(d_l->get_stats() == mk_stats(0, 2, 1, 1, 0));
+            REQUIRE(d_l->get_entity()->get_stats() == es_t{0, 1});
+            REQUIRE(local_folder->get_stats() == mk_stats(0, 2, 1, 1, 0, F::none));
+            REQUIRE(local_folder->get_entity()->get_stats() == es_t{0, 1});
+        }
+        SECTION("forget local folder") {
+            local_folder->clear();
+            REQUIRE(d_p->get_entity()->get_best() == d_p.get());
+            REQUIRE(d_p->get_stats() == mk_stats(0, 1, 1, 1, 0));
+            REQUIRE(d_p->get_entity()->get_stats() == es_t{0, 1});
+            REQUIRE(peer_folder->get_stats() == mk_stats(0, 1, 1, 1, 0, F::none));
+            REQUIRE(peer_folder->get_entity()->get_stats() == es_t{0, 1});
+        }
     }
 }
 
