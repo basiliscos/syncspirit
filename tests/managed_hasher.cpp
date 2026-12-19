@@ -3,6 +3,7 @@
 
 #include "managed_hasher.h"
 #include "utils/tls.h"
+#include "utils/format.hpp"
 
 namespace syncspirit::test {
 
@@ -23,6 +24,8 @@ void managed_hasher_t::configure(r::plugin::plugin_base_t &plugin) noexcept {
     });
 }
 
+void managed_hasher_t::set_auto_reply(bool value) noexcept { auto_reply = value; }
+
 void managed_hasher_t::on_digest(digest_request_t &req) noexcept {
     digest_queue.emplace_back(&req);
     if (auto_reply) {
@@ -30,10 +33,9 @@ void managed_hasher_t::on_digest(digest_request_t &req) noexcept {
     }
 }
 
-void managed_hasher_t::process_requests() noexcept {
+void managed_hasher_t::process_next_request() noexcept {
     static const constexpr size_t SZ = SHA256_DIGEST_LENGTH;
-    LOG_TRACE(log, "process_requests");
-    while (!digest_queue.empty()) {
+    if (!digest_queue.empty()) {
         auto req = digest_queue.front();
         digest_queue.pop_front();
 
@@ -41,11 +43,20 @@ void managed_hasher_t::process_requests() noexcept {
         auto &data = payload.data;
         unsigned char digest[SZ];
         utils::digest(data.data(), data.size(), digest);
+        auto result = utils::bytes_t(digest, digest + SZ);
+        LOG_DEBUG(log, "hashed block of {} bytes -> {}", data.size(), result);
 
-        req->payload.result = utils::bytes_t(digest, digest + SZ);
+        req->payload.result = std::move(result);
         redirect(req, std::exchange(req->next_route, {}));
         digested_bytes += data.size();
         ++digested_blocks;
+    }
+}
+
+void managed_hasher_t::process_requests() noexcept {
+    LOG_DEBUG(log, "process_requests");
+    while (!digest_queue.empty()) {
+        process_next_request();
     }
 }
 

@@ -197,7 +197,7 @@ auto bootstrap(dist_sink_t &dist_sink, const path_base_t &dir) noexcept -> boots
     if (file.has_value()) {
         (void)file.assume_value().close();
 #if defined(_WIN32) && defined(SPDLOG_WCHAR_FILENAMES)
-        auto wpath = std::wstring(file_path.get_full_wname());
+        auto wpath = std::wstring(file_path.get_full_wname(true));
         file_sink.reset(new spdlog::sinks::basic_file_sink_mt(std::move(wpath), true));
 #else
         auto path = std::string(file_path.get_full_name());

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPDX-FileCopyrightText: 2024-2025 Ivan Baidakou
+// SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "tree_view.h"
 #include "tree_item/devices.h"
@@ -39,7 +39,7 @@ static void tree_view_callback(Fl_Widget *w, void *) {
     }
 }
 
-tree_view_t::tree_view_t(app_supervisor_t &supervisor_, int x, int y, int w, int h)
+tree_view_t::tree_view_t(app_supervisor_t &supervisor_, int x, int y, int w, int h) noexcept
     : parent_t(x, y, w, h), supervisor{supervisor_}, current{nullptr} {
     resizable(this);
     showroot(false);
@@ -54,4 +54,18 @@ tree_view_t::tree_view_t(app_supervisor_t &supervisor_, int x, int y, int w, int
     add(ignored_devices_node->label(), ignored_devices_node);
 
     callback(tree_view_callback);
+}
+
+int tree_view_t::handle(int event) {
+    auto r = parent_t::handle(event);
+    if (event == FL_KEYDOWN) {
+        auto key = Fl::event_key();
+        if ((key == FL_Up) || (key == FL_Down)) {
+            auto node = get_item_focus();
+            if (node) {
+                select_only(node);
+            }
+        }
+    }
+    return r;
 }

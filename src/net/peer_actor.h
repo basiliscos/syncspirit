@@ -8,6 +8,7 @@
 #include "utils/log.h"
 #include "model/cluster.h"
 #include "messages.h"
+#include <boost/date_time/posix_time/posix_time_types.hpp>
 #include <boost/asio.hpp>
 #include <rotor/asio/supervisor_asio.h>
 #include <optional>
@@ -106,7 +107,9 @@ struct SYNCSPIRIT_API peer_actor_t : public r::actor_base_t {
     using tx_queue_t = std::list<tx_item_t>;
     using tx_size_ptr_t = payload::controller_up_t::tx_size_ptr_t;
     using read_action_t = bool (peer_actor_t::*)(proto::message::message_t &&msg, void *);
-    using clock_t = std::chrono::steady_clock;
+    using clock_t = boost::posix_time::microsec_clock;
+    using time_t = boost::posix_time::ptime;
+
     using received_queue_t = payload::forwarded_messages_t;
 
     void on_controller_up(message::controller_up_t &) noexcept;
@@ -158,6 +161,7 @@ struct SYNCSPIRIT_API peer_actor_t : public r::actor_base_t {
     tx_size_ptr_t tx_bytes_in_progress;
     received_queue_t received_queue;
     std::uint_fast32_t pings_left{0};
+    time_t last_ping;
     bool finished = false;
     bool io_error = false;
 

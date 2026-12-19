@@ -69,8 +69,6 @@ struct SYNCSPIRIT_API presence_t : model::proxy_t {
         bool operator()(const presence_t *l, const presence_like_t& r) const;
     };
 
-    bool is_unique() const noexcept;
-
   protected:
     friend struct entity_t;
     friend struct cluster_file_presence_t;
