@@ -173,7 +173,8 @@ void peer_actor_t::on_write(std::size_t sz) noexcept {
     resources->release(resource::io_write);
     LOG_TRACE(log, "on_write, {} bytes", sz);
     if (controller) {
-        auto reported = std::min(static_cast<std::uint32_t>(sz), *tx_bytes_in_progress);
+        using sz_t = std::remove_reference_t<decltype(*tx_bytes_in_progress)>;
+        auto reported = std::min(static_cast<sz_t>(sz), *tx_bytes_in_progress);
         if (reported) {
             *tx_bytes_in_progress -= reported;
             send<payload::tx_signal_t>(controller);
@@ -370,7 +371,7 @@ bool peer_actor_t::read_hello(proto::message::message_t &&msg, void *) noexcept 
 
 bool peer_actor_t::read_controlled(proto::message::message_t &&msg, void *ctx) noexcept {
     using MT = proto::MessageType;
-    LOG_TRACE(log, "read_controlled");
+    // LOG_TRACE(log, "read_controlled");
     auto type = MT::UNKNOWN;
     std::visit(
         [&](auto &&msg) {
@@ -397,7 +398,7 @@ bool peer_actor_t::read_controlled(proto::message::message_t &&msg, void *ctx) n
             }
         },
         msg);
-    LOG_DEBUG(log, "read_controlled, type = {}", (int)type);
+    LOG_TRACE(log, "read_controlled, type = {}", (int)type);
     bool continue_reading = !((type == MT::HELLO) || (type == MT::UNKNOWN) || (type == MT::CLOSE));
     return continue_reading;
 }
@@ -516,9 +517,17 @@ void peer_actor_t::on_ping_timeout(r::request_id_t, bool cancelled) noexcept {
 void peer_actor_t::send_ping() noexcept {
     LOG_DEBUG(log, "sending ping, left = {}", pings_left);
     if (pings_left) {
-        auto bytes = proto::serialize(proto::Ping{}, proto::Compression::NEVER);
-        --pings_left;
-        push_write(std::move(bytes), false);
+        auto now = clock_t::local_time();
+        auto timeout = pt::milliseconds(bep_config.ping_timeout);
+        if ((now - last_ping) >= timeout) {
+            LOG_TRACE(log, "sending ping");
+            auto bytes = proto::serialize(proto::Ping{}, proto::Compression::NEVER);
+            --pings_left;
+            push_write(std::move(bytes), false);
+            last_ping = now;
+        } else {
+            LOG_TRACE(log, "ping has been ignored");
+        }
     }
 }
 

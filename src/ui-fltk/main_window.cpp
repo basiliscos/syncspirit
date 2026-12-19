@@ -3,15 +3,12 @@
 
 #include "main_window.h"
 
-#include "app.h"
 #include "log_panel.h"
 #include "tree_view.h"
 #include "tree_item.h"
 #include "menu.h"
 #include "constants.h"
-#include "utils/path_view.hpp"
-#include "utils/format.hpp"
-#include "syncspirit-fltk-config.h"
+#include "symbols.h"
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Tile.H>
@@ -27,6 +24,7 @@ static auto app_name = fmt::format("syncspirit-fltk {}", constants::client_versi
 main_window_t::main_window_t(app_supervisor_t &supervisor_, int w_, int h_)
     : parent_t(w_, h_, app_name.data()), supervisor{&supervisor_}, controller(this) {
     supervisor->set_main_window(this);
+    symbols::initialize();
 
     image_icon = supervisor->load_image("icons/syncspirit-fltk.png");
     if (image_icon) {

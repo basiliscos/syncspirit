@@ -58,6 +58,6 @@ struct SYNCSPIRIT_API file_t : model::arc_base_t<file_t> {
     std::uint64_t file_size;
 };
 
-using file_ptr_t = model::intrusive_ptr_t<file_t>;
+using file_ptr_t = std::unique_ptr<file_t>;
 
 } // namespace syncspirit::fs

@@ -46,7 +46,9 @@ struct SYNCSPIRIT_TEST_API managed_hasher_t : r::actor_base_t {
 
     void configure(r::plugin::plugin_base_t &plugin) noexcept override;
     void on_digest(digest_request_t &req) noexcept;
+    void process_next_request() noexcept;
     void process_requests() noexcept;
+    void set_auto_reply(bool value = true) noexcept;
 
     uint32_t index;
     std::uint64_t digested_bytes = 0;

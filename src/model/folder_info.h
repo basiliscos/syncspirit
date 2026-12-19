@@ -77,6 +77,7 @@ struct SYNCSPIRIT_API folder_info_t final : augmentable_t {
     inline void set_metadata_comparator(utils::metadata_comparator_t &&value) noexcept {
         metadata_comparator = std::move(value);
     }
+    bool is_unique(file_info_t &) const noexcept;
 
   private:
     folder_info_t(utils::bytes_view_t key, const device_ptr_t &device_, const folder_ptr_t &folder_) noexcept;

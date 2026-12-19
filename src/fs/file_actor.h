@@ -110,9 +110,9 @@ struct SYNCSPIRIT_API file_actor_t : public r::actor_base_t {
                                                        const model::folder_info_t &source_fi,
                                                        const file_ptr_t &target_backend) noexcept;
 
-    outcome::result<file_ptr_t> open_file_rw(const utils::poly_path_view_t &path, std::uint64_t file_size,
-                                             process_context_t &) noexcept;
-    outcome::result<file_ptr_t> open_file_ro(const utils::poly_path_view_t &path, const void *context = {}) noexcept;
+    outcome::result<file_t *> open_file_rw(const utils::poly_path_view_t &path, std::uint64_t file_size,
+                                           process_context_t &) noexcept;
+    outcome::result<file_ptr_t> open_file_ro(const utils::poly_path_view_t &path) noexcept;
 
     utils::logger_t log;
     bool flush_logs = false;

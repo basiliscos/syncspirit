@@ -37,24 +37,25 @@ struct SYNCSPIRIT_API bytes_t : std::vector<unsigned char> {
     bool operator==(const bytes_t &) const noexcept;
 };
 
-} // namespace syncspirit::utils
-
-namespace std {
-
-template <> struct hash<syncspirit::utils::bytes_view_t> {
+struct bytes_hash_t {
+    using is_transparent = void;
     inline size_t operator()(syncspirit::utils::bytes_view_t bytes) const noexcept {
         auto ptr = (const char *)bytes.data();
         auto str = std::string_view(ptr, bytes.size());
         return std::hash<std::string_view>()(str);
     }
-};
-
-template <> struct hash<syncspirit::utils::bytes_t> {
     inline size_t operator()(const syncspirit::utils::bytes_t &bytes) const noexcept {
         auto ptr = (const char *)bytes.data();
         auto str = std::string_view(ptr, bytes.size());
         return std::hash<std::string_view>()(str);
     }
 };
+
+} // namespace syncspirit::utils
+
+namespace std {
+
+template <> struct hash<syncspirit::utils::bytes_view_t> : syncspirit::utils::bytes_hash_t {};
+template <> struct hash<syncspirit::utils::bytes_t> : syncspirit::utils::bytes_hash_t {};
 
 } // namespace std

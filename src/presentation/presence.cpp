@@ -6,10 +6,6 @@
 #include "cluster_file_presence.h"
 #include <spdlog/spdlog.h>
 
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32) || defined(__APPLE__)
-#include <uni_algo/case.h>
-#endif
-
 using namespace syncspirit;
 namespace syncspirit::presentation {
 
@@ -206,25 +202,5 @@ presence_t *presence_t::get_child(std::string_view name, bool is_dir) noexcept {
 }
 
 void presence_t::clear_children() noexcept { children.clear(); }
-
-bool presence_t::is_unique() const noexcept {
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32) || defined(__APPLE__)
-    using una::caseless::compare_utf8;
-    if (!(features & F::deleted)) {
-        if (parent && parent->entity) {
-            auto my_name = entity->get_path()->get_filename();
-            for (auto c : parent->get_children()) {
-                if (c != this && !(c->features & F::deleted)) {
-                    auto other_name = c->entity->get_path()->get_filename();
-                    if (compare_utf8(my_name, other_name) == 0) {
-                        return false;
-                    }
-                }
-            }
-        }
-    }
-#endif
-    return true;
-}
 
 } // namespace syncspirit::presentation
