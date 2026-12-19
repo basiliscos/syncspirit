@@ -571,6 +571,7 @@ tree_item_t *peer_device_t::get_folders() {
             insert(prefs(), "", 0)->replace(item);
             return item;
         });
+        folders->update_label();
     }
     return folders;
 }

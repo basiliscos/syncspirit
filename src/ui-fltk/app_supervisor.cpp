@@ -38,7 +38,6 @@
 #include <utility>
 #include <sstream>
 #include <iomanip>
-#include <functional>
 #include <limits>
 #include <memory_resource>
 #include <unordered_set>
@@ -530,24 +529,11 @@ auto app_supervisor_t::apply(const model::diff::peer::update_folder_t &diff, voi
     -> outcome::result<void> {
     auto r = parent_t::apply(diff, custom);
     if (r) {
-        auto buffer = std::array<std::byte, 128>();
-        auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
-        auto allocator = std::pmr::polymorphic_allocator<std::string>(&pool);
-        auto shared_devices = shared_device_t(allocator);
-
         auto folder = cluster->get_folders().by_id(diff.folder_id);
         auto &devices_map = cluster->get_devices();
 
-        for (auto &it : devices_map) {
-            auto &device = it.item;
-            if (folder->is_shared_with(*device)) {
-                shared_devices.emplace_back(device.get());
-            }
-        }
-
         auto peer = devices_map.by_sha256(diff.peer_id);
         auto &peer_fi = *folder->get_folder_info(*peer);
-        auto folder_aug = folder->get_augmentation().get();
         auto mask = mask_nodes();
         for (auto &file : diff.files) {
             auto file_name = proto::get_name(file);
@@ -557,22 +543,13 @@ auto app_supervisor_t::apply(const model::diff::peer::update_folder_t &diff, voi
                 auto entity = file_info->get_entity();
                 auto parent_entity = entity->get_parent();
                 if (parent_entity) {
-                    for (auto device : shared_devices) {
-                        auto presence = entity->get_presence(device);
-                        // presence might be null if not exis in folder_info
-#if 0
-                        auto parent = presence->get_parent();
-                        if (!parent) {
-                            parent = parent_entity->get_presence(device);
+                    for (auto parent : parent_entity->get_presences()) {
+                        auto parent_aug = parent->get_augmentation().get();
+                        if (parent_aug) {
+                            auto parent_item = static_cast<presence_item_t *>(parent_aug);
+                            parent_item->show_child(*entity, mask);
+                            parent_item->tree()->redraw();
                         }
-                        if (parent) {
-                            auto parent_aug = parent->get_augmentation().get();
-                            if (parent_aug) {
-                                auto parent_item = static_cast<presence_item_t *>(parent_aug);
-                                parent_item->show_child(*entity, mask);
-                            }
-                        }
-#endif
                     }
                 }
             }

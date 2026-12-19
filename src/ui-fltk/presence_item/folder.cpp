@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Ivan Baidakou
 
 #include "folder.h"
-#include "symbols.h"
 #include "table_widget/checkbox.h"
 #include "table_widget/choice.h"
 #include "table_widget/input.h"

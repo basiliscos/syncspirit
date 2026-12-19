@@ -25,7 +25,6 @@ peer_folders_t::peer_folders_t(model::device_t &peer_, app_supervisor_t &supervi
             }
         }
     }
-    update_label();
     tree->close(this, 0);
 }
 
