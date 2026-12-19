@@ -117,7 +117,7 @@ after the core completion.
 
 # changes
 
-## 0.4.9 (xx-xxx-20xx)
+## 0.4.9 (19-Dec-2026)
  - [core, bugfix] more reliable large files download resuming
  - [core, bugfix] avoid ping flood
  - [core, bugfix] allow to use FAT filesystems on non-windows platform
