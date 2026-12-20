@@ -221,17 +221,19 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
 
 void rm_dir_recurse_initial(std::wstring_view wpath, std::error_code &ec) noexcept {
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
-    memcpy(buff, wpath.data(), wpath.size() * sizeof(wchar_t));
-    auto ptr = buff + wpath.size();
+    auto ptr = buff;
+    memcpy(ptr, wpath.data(), wpath.size() * sizeof(wchar_t));
+    ptr += wpath.size();
     *ptr = 0;
-    rm_dir_recurse(std::wstring_view(buff, wpath.size()), ec);
+    auto dir_path = std::wstring_view(buff, wpath.size());
+    rm_dir_recurse(dir_path, ec);
 }
 
 #endif
 
 void remove_all(const poly_path_view_t &path, std::error_code &ec) noexcept {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    auto wpath = path.get_full_wname(true);
+    auto wpath = path.get_full_wname(true, true);
     auto attrs = GetFileAttributesW(wpath.data());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         ec = std::error_code(::GetLastError(), std::system_category());

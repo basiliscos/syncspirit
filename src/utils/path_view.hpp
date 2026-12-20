@@ -131,7 +131,7 @@ template <typename Allocator> struct path_view_t final : path_base_t {
         return *this;
     }
 
-    wstring_t get_full_wname(bool native_separator) const noexcept {
+    wstring_t get_full_wname(bool native_separator, bool force_long_path = false) const noexcept {
         using namespace boost::nowide;
         using namespace boost::nowide::utf;
 
@@ -143,6 +143,8 @@ template <typename Allocator> struct path_view_t final : path_base_t {
         if (data) {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
             static constexpr auto LONG_PREFIX = std::wstring_view(L"\\\\?\\");
+#else
+            (void)force_long_path;
 #endif
             auto sz = *reinterpret_cast<const std::uint32_t *>(data);
             auto begin = reinterpret_cast<const char *>(data) + sizeof(std::uint32_t) + components;
@@ -157,7 +159,7 @@ template <typename Allocator> struct path_view_t final : path_base_t {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
             // 260 is limit, but for dirs creation it should be - 12 = 248
 
-            auto long_prefix_hack = (native_separator && sz > 247);
+            auto long_prefix_hack = (force_long_path || (native_separator && sz > 247));
             if (long_prefix_hack) {
                 w_sz += LONG_PREFIX.size();
             }
