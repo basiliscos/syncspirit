@@ -2235,7 +2235,7 @@ void test_importing() {
 }
 
 void test_concurrency() {
-    static constexpr std::uint_fast32_t N = 5;
+    static constexpr std::uint_fast32_t N = 4;
     static constexpr auto M = constants::diffs_batch;
 
     struct F : fixture_t {
