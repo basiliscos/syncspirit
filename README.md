@@ -118,7 +118,7 @@ after the core completion.
 # changes
 
 ## 0.4.10 (xx-xxx-202x)
-- [core, win64] fix long filename usages
+- [core, win64] fix utf8 / long filename usages
 - [core, win32] fix rename file usage if target file already exists
 - [core, win32] workaround for buggy '_wstat64' function
 

@@ -153,8 +153,8 @@ template <typename Allocator> struct path_view_t final : path_base_t {
 
             auto w_sz = std::size_t{0};
             while (ptr != end) {
-                traits_in_t::decode(ptr, end);
-                ++w_sz;
+                auto code_point = traits_in_t::decode(ptr, end);
+                w_sz += traits_out_t::width(code_point);
             }
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
             // 260 is limit, but for dirs creation it should be - 12 = 248
@@ -178,11 +178,11 @@ template <typename Allocator> struct path_view_t final : path_base_t {
             ptr = begin;
 
             while (ptr != end) {
-                auto symbol = traits_in_t::decode(ptr, end);
-                if (native_separator && symbol == L'/') {
+                auto code_point = traits_in_t::decode(ptr, end);
+                if (native_separator && code_point == L'/') {
                     *out++ = details::traits::native<wchar_t>::separators[0];
                 } else {
-                    *out++ = symbol;
+                    out = traits_out_t::encode(code_point, out);
                 }
             }
         }

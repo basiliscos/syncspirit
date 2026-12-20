@@ -124,8 +124,8 @@ template <> struct support_t<wchar_t> {
         auto dst = reinterpret_cast<char *>(dst_);
         auto sep_index = separator_positions.size() ? std::size_t{0} : UNDEF;
         auto sep_pos = sep_index == UNDEF ? UNDEF : separator_positions[sep_index];
-        for (size_t i = 0; i < src.size(); ++i) {
-            if (i == sep_pos) {
+        while (in != in_end) {
+            if (static_cast<decltype(sep_pos)>(in - src.data()) == sep_pos) {
                 ++in;
                 *dst++ = '/';
                 ++sep_index;

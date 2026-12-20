@@ -265,6 +265,11 @@ TEST_CASE("path view (2)", "[model]") {
         CHECK(v.get_full_wname(true) == L"c:\\a\\b");
 #endif
     }
+    SECTION("smile in filename") {
+        auto p = path_t::make_native(L"\U0001F600.bin");
+        auto v = p.get_view(allocator);
+        CHECK(v.get_full_wname(true) == L"\U0001F600.bin");
+    }
     SECTION("long wide string") {
         auto v = make_empty_view(allocator);
         for (int i = 0; i < 30; ++i) {
