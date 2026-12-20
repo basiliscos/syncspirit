@@ -27,7 +27,7 @@ struct SYNCSPIRIT_API io_stream_t {
     ~io_stream_t();
 
     static outcome::result<io_stream_t> open_truncate(const utils::poly_path_view_t &path) noexcept;
-    static opne_write_t open_write(const utils::poly_path_view_t &path, std::size_t size) noexcept;
+    static opne_write_t open_write(const utils::poly_path_view_t &path, std::int64_t size) noexcept;
     static outcome::result<io_stream_t> open_read(const utils::poly_path_view_t &path) noexcept;
 
     outcome::result<void> close() noexcept;
@@ -37,11 +37,11 @@ struct SYNCSPIRIT_API io_stream_t {
 
     outcome::result<offset_t> get_size() noexcept;
 
-    outcome::result<void> read(unsigned char *ptr, std::size_t number) noexcept;
+    outcome::result<void> read(unsigned char *ptr, std::int64_t number) noexcept;
     outcome::result<bytes_t> read_bytes(offset_t size) noexcept;
     outcome::result<bytes_t> read_whole() noexcept;
 
-    outcome::result<void> write(unsigned const char *ptr, std::size_t number) noexcept;
+    outcome::result<void> write(unsigned const char *ptr, std::int64_t number) noexcept;
     outcome::result<void> write(std::string_view) noexcept;
 
   private:

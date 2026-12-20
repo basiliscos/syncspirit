@@ -71,6 +71,9 @@ auto file_t::finalize(fs_proxy_t *fs_proxy, int64_t modification_s, const utils:
 
     assert(!local_name.empty());
     auto ec = fs_proxy->rename(path, local_name);
+    if (ec) {
+        return ec;
+    }
 
     if (modification_s) {
         ec = fs_proxy->last_write_time(local_name, modification_s);

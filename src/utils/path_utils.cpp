@@ -285,7 +285,7 @@ void rename(const utils::path_base_t &from, const utils::poly_path_view_t &to, s
     auto f = from.get_view(to.get_allocator());
     auto wf = f.get_full_wname(true);
     auto wt = to.get_full_wname(true);
-    auto code = ::MoveFileW(wf.data(), wt.data());
+    auto code = ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING);
     if (code == 0) {
         ec = std::error_code(::GetLastError(), std::system_category());
     }

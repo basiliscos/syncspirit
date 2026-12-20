@@ -164,13 +164,17 @@ TEST_CASE("block iterator", "[model]") {
     SECTION("rename") {
         auto path_1 = root_view / L"файлик1";
         auto path_2 = root_view / L"файлик2";
-        write_file(path_1, {});
+        SECTION("target does not exist") {}
+        SECTION("target does not exist") { write_file(path_2, "12345"); }
+        write_file(path_1, "abcde");
         auto ec = proxy.rename(path_1, path_2);
         CHECK(!ec);
+        CHECK(!exists(path_1));
         CHECK(exists(path_2));
         CHECK(mediator.is_masked(path_1.get_full_name()) == 1);
         CHECK(mediator.is_masked(path_2.get_full_name()) == 1);
         CHECK(proxy.mediator_updates == 1);
+        CHECK(read_file(path_2) == "abcde");
     }
     SECTION("write") {
         auto path = root_view / L"файл.bin";
