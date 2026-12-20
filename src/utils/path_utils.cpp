@@ -403,28 +403,25 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
     stats_t r;
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     auto wpath = path.get_full_wname(true);
-    struct __stat64 st;
-    if (_wstat64(wpath.data(), &st) != 0) {
-        ec = std::error_code{errno, std::system_category()};
+    auto st = WIN32_FILE_ATTRIBUTE_DATA{};
+    if (::GetFileAttributesExW(wpath.data(), GetFileExInfoStandard, &st) == 0) {
+        ec = std::error_code(::GetLastError(), std::system_category());
     } else {
         r.supported = true;
-        r.permissions = st.st_mode & 07777;
-        if (st.st_mode & _S_IFDIR) {
+        r.permissions = 0444;
+        if (st.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             r.file_type = file_type_t::DIRECTORY;
-        } else if (st.st_mode & _S_IFREG) {
+        } else if (!(st.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
             r.file_type = file_type_t::FILE;
-            r.file_size = st.st_size;
+            r.file_size = (((std::int64_t)st.nFileSizeHigh) << 32) | st.nFileSizeLow;
+            if (!(st.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) {
+                r.permissions |= 0222;
+            }
         } else {
             r.supported = false;
         }
         if (r.supported) {
-            // buggy st.st_mtime might contain daylight saving time application
-            auto data_w = WIN32_FIND_DATAW{};
-            auto h = FindFirstFileW(wpath.data(), &data_w);
-            if (h != INVALID_HANDLE_VALUE) {
-                r.modification = utils::to_unix(data_w.ftLastWriteTime);
-                FindClose(h);
-            }
+            r.modification = utils::to_unix(st.ftLastWriteTime);
         }
     }
 #else

@@ -119,6 +119,7 @@ after the core completion.
 
 ## 0.4.10 (xx-xxx-202x)
 - [fltk, win32] fix rename file usage if target file already exists
+- [fltk, win32] workaround for buggy '_wstat64' function
 
 ## 0.4.9 (19-Dec-2026)
  - [core, bugfix] more reliable large files download resuming
