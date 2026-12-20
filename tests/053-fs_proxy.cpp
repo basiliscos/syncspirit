@@ -113,6 +113,21 @@ TEST_CASE("block iterator", "[model]") {
 #endif
             CHECK(proxy.mediator_updates == 1);
         }
+        SECTION("long path") {
+            auto unix_name =
+                L"aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"
+                L"kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/"
+                L"ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo";
+            auto partial = utils::make_generic_view(unix_name, allocator);
+            auto p = path / partial;
+            REQUIRE(p.get_full_name().size() > 260);
+            create_directories(p);
+            auto ec = proxy.remove(p);
+            CHECK(!ec);
+
+            auto ec2 = proxy.remove(path);
+            CHECK(!ec2);
+        }
         SECTION("non-dir") {
             create_directories(path / "bla-bla");
             auto ec = proxy.remove(path);

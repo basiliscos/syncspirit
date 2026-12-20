@@ -142,7 +142,7 @@ template <typename Allocator> struct path_view_t final : path_base_t {
         auto r = wstring_t(w_allocator);
         if (data) {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-            static constexpr auto LONG_PREFIX = L"\\\\?\\";
+            static constexpr auto LONG_PREFIX = std::wstring_view(L"\\\\?\\");
 #endif
             auto sz = *reinterpret_cast<const std::uint32_t *>(data);
             auto begin = reinterpret_cast<const char *>(data) + sizeof(std::uint32_t) + components;
@@ -155,9 +155,11 @@ template <typename Allocator> struct path_view_t final : path_base_t {
                 ++w_sz;
             }
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-            auto long_prefix_hack = (native_separator && sz > 260);
+            // 260 is limit, but for dirs creation it should be - 12 = 248
+
+            auto long_prefix_hack = (native_separator && sz > 247);
             if (long_prefix_hack) {
-                w_sz += sizeof(LONG_PREFIX);
+                w_sz += LONG_PREFIX.size();
             }
 #endif
 
