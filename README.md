@@ -118,9 +118,10 @@ after the core completion.
 # changes
 
 ## 0.4.10 (xx-xxx-202x)
-- [core, win64] fix utf8 / long filename usages
-- [core, win32] fix rename file usage if target file already exists
-- [core, win32] workaround for buggy '_wstat64' function
+- [core, win64, bugfix] fix utf8 / long filename usages
+- [core, win32, bugfix] fix rename file usage if target file already exists
+- [core, win32, bugfix] fix scanning result for 4+ GB files
+- [core, win32, bugfix] workaround for buggy '_wstat64' function
 
 ## 0.4.9 (19-Dec-2026)
  - [core, bugfix] more reliable large files download resuming

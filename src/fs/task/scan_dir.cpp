@@ -61,8 +61,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
                     auto full_name = std::wstring_view(name_begin, wpath.size() + child_name.size() + 1 - 4);
                     auto child_info = task::scan_dir_t::child_info_t{};
                     auto is_dir = child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
-                    auto sz = static_cast<std::int64_t>((child_data.nFileSizeHigh * (MAXDWORD + 1)) +
-                                                        child_data.nFileSizeLow);
+                    auto sz = (std::int64_t(child_data.nFileSizeHigh) << 32) | child_data.nFileSizeLow;
                     child_info.path = utils::path_t::make_native(full_name);
                     child_info.file_type = is_dir ? utils::file_type_t::DIRECTORY : utils::file_type_t::FILE;
                     child_info.permissions = 0666;
