@@ -43,10 +43,11 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
     ec = {};
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    auto wpath = path.get_view(context.allocator).get_full_wname(true);
+    auto wpath = path.get_view(context.allocator).get_full_wname(true, true);
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
     memcpy(buff, wpath.data(), wpath.size() * sizeof(wchar_t));
     auto ptr = buff + wpath.size();
+    auto name_begin = buff + 4; // long prefix hack;
     swprintf(ptr, L"\\*.*");
     WIN32_FIND_DATAW child_data;
     auto child_handle = FindFirstFileW(buff, &child_data);
@@ -57,7 +58,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
             if (child_name != L"." && child_name != L"..") {
                 if (single_child.empty() || single_child == child_name) {
                     swprintf(ptr, L"\\%ls", child_name.data());
-                    auto full_name = std::wstring_view(buff, wpath.size() + child_name.size() + 1);
+                    auto full_name = std::wstring_view(name_begin, wpath.size() + child_name.size() + 1 - 4);
                     auto child_info = task::scan_dir_t::child_info_t{};
                     auto is_dir = child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
                     auto sz = static_cast<std::int64_t>((child_data.nFileSizeHigh * (MAXDWORD + 1)) +

@@ -111,6 +111,26 @@ TEST_CASE("fs_slave, scan_dir", "[fs]") {
                 CHECK(t.child_infos.size() == 0);
             }
         }
+        SECTION("long-path dir with a child") {
+            auto unix_name =
+                L"aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"
+                L"kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/"
+                L"ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo";
+            auto partial = utils::make_generic_view(unix_name, allocator);
+            auto dir_path = root_path / partial;
+            auto file_path = dir_path / "file.bin";
+            create_directories(dir_path);
+            write_file(file_path, "12345");
+
+            slave.push(task::scan_dir_t(dir_path.detach(), {}, {}, false, true, false));
+            slave.exec(context);
+            REQUIRE(slave.tasks_out.size() == 1);
+            auto &t = std::get<task::scan_dir_t>(slave.tasks_out.front());
+            CHECK(!t.ec);
+            REQUIRE(t.child_infos.size() == 1);
+            auto &child = t.child_infos[0];
+            CHECK(read_file(child.path.get_view(allocator)) == "12345");
+        }
 
         if (comparator.symlinks_supported) {
             SECTION("dir with a file, dir & symlink") {
