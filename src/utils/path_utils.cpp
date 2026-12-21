@@ -410,15 +410,12 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
         ec = std::error_code(::GetLastError(), std::system_category());
     } else {
         r.supported = true;
-        r.permissions = 0444;
+        r.permissions = 0666;
         if (st.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             r.file_type = file_type_t::DIRECTORY;
         } else if (!(st.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
             r.file_type = file_type_t::FILE;
             r.file_size = (((std::int64_t)st.nFileSizeHigh) << 32) | st.nFileSizeLow;
-            if (!(st.dwFileAttributes & FILE_ATTRIBUTE_READONLY)) {
-                r.permissions |= 0222;
-            }
         } else {
             r.supported = false;
         }
