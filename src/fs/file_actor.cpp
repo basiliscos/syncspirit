@@ -370,11 +370,11 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
         it = file_cache.emplace(cmd.path.clone(), std::move(ptr)).first;
     }
 
-    auto &backend = it->second;
+    auto backend = std::move(it->second);
+    file_cache.erase(it);
     if (!cmd.conflict_path.empty()) {
         auto new_name = cmd.conflict_path.get_view(context.allocator);
         LOG_DEBUG(log, "renaming {} -> {}", path, new_name);
-        auto ec = std::error_code();
         if (auto ec = context.rename(cmd.path, new_name); ec) {
             LOG_ERROR(log, "cannot rename file '{}': {}", path, ec);
             cmd.result = ec;
@@ -398,7 +398,6 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
             return;
         }
     }
-    file_cache.erase(it);
 
     cmd.result = outcome::success();
     LOG_INFO(log, "file {} ({} bytes) is now locally available", path, cmd.file_size);

@@ -470,6 +470,7 @@ void test_append_block() {
                     remove_all(root_path);
                     finish_file(path, 5, 1641828421, perms, empty_path).check_fail();
                     CHECK(updates_mediator->is_masked(path.get_full_name()) == 0);
+                    finish_file(path, 5, 1641828421, perms, empty_path).check_fail();
                 }
 #endif
             }
