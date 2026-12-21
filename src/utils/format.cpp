@@ -36,11 +36,10 @@ using boost::nowide::narrow;
 template <typename FormatContext, typename ErrorCode>
 auto format_ec(const ErrorCode &ec, FormatContext &ctx) noexcept -> decltype(ctx.out()) {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    static auto gen_cat = std::string_view(std::generic_category().name());
     static auto sys_cat = std::string_view(std::system_category().name());
     auto cn = ec.category().name();
     auto code = static_cast<DWORD>(ec.value());
-    if (code && (cn == gen_cat) || (cn == sys_cat)) {
+    if (code && (cn == sys_cat)) {
         static constexpr auto flags =
             FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_IGNORE_INSERTS;
         auto w_msg = (wchar_t *)(nullptr);

@@ -55,7 +55,7 @@ auto io_stream_t::open_truncate(const utils::poly_path_view_t &path) noexcept ->
     if (f >= 0) {
         return io_stream_t(f);
     }
-    return std::error_code{errno, std::system_category()};
+    return std::error_code{errno, std::generic_category()};
 }
 
 auto io_stream_t::open_read(const utils::poly_path_view_t &path) noexcept -> outcome::result<io_stream_t> {
@@ -69,7 +69,7 @@ auto io_stream_t::open_read(const utils::poly_path_view_t &path) noexcept -> out
     if (f >= 0) {
         return io_stream_t(f);
     }
-    return std::error_code{errno, std::system_category()};
+    return std::error_code{errno, std::generic_category()};
 }
 
 using file_size_t = outcome::result<std::int64_t>;
@@ -109,7 +109,7 @@ auto io_stream_t::open_write(const utils::poly_path_view_t &path, std::int64_t f
         auto &f = opt.assume_value();
         if (file_size) {
             if (SS_VIEW_RESIZE(f.fd, file_size) != 0) {
-                return std::error_code{errno, std::system_category()};
+                return std::error_code{errno, std::generic_category()};
             }
             if (SS_LSEEK(f.fd, 0, SEEK_SET) != 0) {
                 return std::error_code{errno, std::system_category()};
