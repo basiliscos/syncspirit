@@ -24,12 +24,14 @@ using namespace syncspirit::utils;
 #define SS_VIEW_OPEN(VIEW, MODE) _wsopen(VIEW.data(), MODE, _SH_DENYNO, _S_IREAD | _S_IWRITE)
 #define SS_VIEW_RESIZE(FILE, SIZE) _chsize_s(FILE, SIZE)
 #define SS_STAT_FN(FD, BUFF) _fstat64(FD, (BUFF))
+#define SS_LSEEK(FD, OFFSET, WHENCE) _lseeki64((FD), (OFFSET), (WHENCE))
 #else
 #define SS_STAT_BUFF struct stat
 #define SS_VIEW_MAKE(PATH) PATH.get_full_name()
 #define SS_VIEW_OPEN(VIEW, MODE) open(VIEW.data(), MODE, 0666)
 #define SS_VIEW_RESIZE(FILE, SIZE) ftruncate(FILE, SIZE)
 #define SS_STAT_FN(FD, BUFF) fstat(FD, (BUFF))
+#define SS_LSEEK(FD, OFFSET, WHENCE) lseek((FD), (OFFSET), (WHENCE))
 #endif
 
 io_stream_t::io_stream_t(int fd_) noexcept : fd{fd_} {}
@@ -109,7 +111,7 @@ auto io_stream_t::open_write(const utils::poly_path_view_t &path, std::int64_t f
             if (SS_VIEW_RESIZE(f.fd, file_size) != 0) {
                 return std::error_code{errno, std::system_category()};
             }
-            if (lseek(f.fd, 0, SEEK_SET) != 0) {
+            if (SS_LSEEK(f.fd, 0, SEEK_SET) != 0) {
                 return std::error_code{errno, std::system_category()};
             }
             return {std::move(f), true, true};
@@ -142,7 +144,7 @@ auto io_stream_t::close() noexcept -> outcome::result<void> {
 
 auto io_stream_t::get_position() const noexcept -> outcome::result<offset_t> {
     assert(fd);
-    auto pos = lseek(fd, 0, SEEK_CUR);
+    auto pos = SS_LSEEK(fd, 0, SEEK_CUR);
     if (pos == -1) {
         auto ec = std::error_code{errno, std::system_category()};
         (void)const_cast<io_stream_t *>(this)->close();
@@ -152,7 +154,7 @@ auto io_stream_t::get_position() const noexcept -> outcome::result<offset_t> {
 }
 
 auto io_stream_t::set_position(offset_t value) noexcept -> outcome::result<void> {
-    if (lseek(fd, value, SEEK_SET) != value) {
+    if (SS_LSEEK(fd, value, SEEK_SET) != value) {
         auto ec = std::error_code{errno, std::system_category()};
         (void)const_cast<io_stream_t *>(this)->close();
         return ec;

@@ -122,6 +122,7 @@ after the core completion.
 - [core, win32, bugfix] fix rename file usage if target file already exists
 - [core, win32, bugfix] fix scanning result for 4+ GB files
 - [core, win32, bugfix] workaround for buggy '_wstat64' function
+- [core, win32, bugfix] allow to sync 2G+ GB files on win32
 
 ## 0.4.9 (19-Dec-2026)
  - [core, bugfix] more reliable large files download resuming
