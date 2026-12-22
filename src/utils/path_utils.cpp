@@ -316,7 +316,7 @@ void chmod(const poly_path_view_t &path, std::uint32_t perms, std::error_code &e
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     auto wf = path.get_full_wname(true);
     if (_wchmod(wf.data(), perms) != 0) {
-        ec = std::error_code{errno, std::system_category()};
+        ec = std::error_code{errno, std::generic_category()};
     }
 #else
     if (::chmod(path.get_full_name().data(), perms) != 0) {

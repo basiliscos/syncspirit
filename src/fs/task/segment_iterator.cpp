@@ -56,7 +56,7 @@ bool segment_iterator_t::process(fs_slave_t &fs_slave, execution_context_t &exec
         ++current_block;
         if (!block_opt) {
             if (errno) {
-                ec = std::error_code{errno, std::system_category()};
+                ec = std::error_code{errno, std::generic_category()};
             } else {
                 ec = std::make_error_code(std::errc::io_error);
             }
