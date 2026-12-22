@@ -319,7 +319,7 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
 
     auto tail = wname;
     while (tail.size()) {
-        auto pos = tail.find(L'/');
+        auto pos = tail.find_first_of(L"/.");
         if (pos == 0) {
             tail = tail.substr(1);
             continue;
@@ -344,12 +344,13 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
                 case L'A': symbol = 'a'; break;
                 case L'C': symbol = 'c'; break;
                 case L'L': symbol = 'l'; break;
-                case L'M': symbol = 'M'; break;
+                case L'M': symbol = 'm'; break;
                 case L'N': symbol = 'n'; break;
                 case L'O': symbol = 'o'; break;
                 case L'P': symbol = 'p'; break;
                 case L'R': symbol = 'r'; break;
                 case L'T': symbol = 't'; break;
+                case L'U': symbol = 'u'; break;
                 case L'X': symbol = 'x'; break;
                 default: /* noop */ ;
                 // clang-format on

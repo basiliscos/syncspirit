@@ -489,7 +489,7 @@ TEST_CASE("resolver, reserved names", "[model]") {
         CHECK(action == A::ignore);
     }
     SECTION("aUx.c") {
-        proto::set_name(pr_remote, "aux.c");
+        proto::set_name(pr_remote, "aUx.c");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
         folder_peer->add_strict(file_remote);
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
@@ -518,6 +518,13 @@ TEST_CASE("resolver, reserved names", "[model]") {
     }
     SECTION("/path/con.txt/tail") {
         proto::set_name(pr_remote, "/path/con.txt/tail");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_strict(file_remote);
+        auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
+        CHECK(action == A::ignore);
+    }
+    SECTION("coM1") {
+        proto::set_name(pr_remote, "coM1");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
         folder_peer->add_strict(file_remote);
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
@@ -572,6 +579,20 @@ TEST_CASE("resolver, reserved names", "[model]") {
         folder_peer->add_strict(file_remote);
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
         CHECK(action == A::remote_copy);
+    }
+    SECTION("nul.tar.gz") {
+        proto::set_name(pr_remote, "nul.tar.gz");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_strict(file_remote);
+        auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
+        CHECK(action == A::ignore);
+    }
+    SECTION("dir/NUL/tail") {
+        proto::set_name(pr_remote, "dir/NUL/tail");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_strict(file_remote);
+        auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
+        CHECK(action == A::ignore);
     }
     SECTION(".___pycache__\two_canvases.pyc") {
         auto name = std::string_view(".___pycache__\two_canvases.pyc");
