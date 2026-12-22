@@ -374,6 +374,7 @@ void test_append_block() {
             auto data_1 = as_owned_bytes("12345");
             auto perms = utils::permissions_t{std::uint32_t(0444), !metadata_comparator.permissions_supported};
             auto empty_path = utils::make_empty_view(root_path.get_allocator());
+            auto perms_addition_mask = perms.absent ? 0u : 1u;
             SECTION("attempt finish non-existing") {
                 auto path = root_path / path_rel;
                 auto ec = utils::make_error_code(utils::error_code_t::flush_non_opened);
@@ -389,7 +390,7 @@ void test_append_block() {
                 finish_file(path, 5, 1641828421, perms, empty_path).check_success();
                 REQUIRE(exists(path));
                 REQUIRE(file_size(path) == 5);
-                CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2);
+                CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2 + perms_addition_mask);
                 CHECK(updates_mediator->is_masked(tmp_path.get_full_name()) == 0);
                 CHECK(data_1 == as_bytes(read_file(path)));
                 CHECK(metadata_comparator.equal({last_write_time(path), 0}, modified));
@@ -407,7 +408,7 @@ void test_append_block() {
                 REQUIRE(file_size(path) == 5);
                 CHECK(data_1 == as_bytes(read_file(path)));
                 CHECK(metadata_comparator.equal({last_write_time(path), 0}, modified));
-                CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2);
+                CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2 + perms_addition_mask);
                 CHECK(updates_mediator->is_masked(tmp_path.get_full_name()) == 0);
 #ifdef SYNCSPIRIT_WATCHER_KQUEUE
                 CHECK(updates_mediator->is_masked(path.get_parent().get_full_name()) == 2);
@@ -433,7 +434,7 @@ void test_append_block() {
                 REQUIRE(exists(conflict_path));
                 CHECK(file_size(conflict_path) == 6);
                 CHECK(as_bytes(read_file(conflict_path)) == as_owned_bytes("abcdef"));
-                CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2);
+                CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2 + perms_addition_mask);
                 CHECK(updates_mediator->is_masked(tmp_path.get_full_name()) == 0);
 #ifdef SYNCSPIRIT_WATCHER_KQUEUE
                 CHECK(updates_mediator->is_masked(path.get_parent().get_full_name()) == 3);
@@ -460,7 +461,7 @@ void test_append_block() {
                     REQUIRE(file_size(path) == 10);
                     auto data = read_file(path);
                     CHECK(data == "1234567890");
-                    CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2);
+                    CHECK(updates_mediator->is_masked(path.get_full_name()) >= 2 + perms_addition_mask);
                     CHECK(metadata_comparator.equal({last_write_time(path), 0}, modified));
                     CHECK(metadata_comparator.equal(perms, permissions(path)));
                 }
