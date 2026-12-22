@@ -64,7 +64,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
                     auto sz = (std::int64_t(child_data.nFileSizeHigh) << 32) | child_data.nFileSizeLow;
                     child_info.path = utils::path_t::make_native(full_name);
                     child_info.file_type = is_dir ? utils::file_type_t::DIRECTORY : utils::file_type_t::FILE;
-                    child_info.permissions = 0666;
+                    child_info.permissions = is_dir ? 0777 : 0666;
                     child_info.last_write_time = utils::to_unix(child_data.ftLastWriteTime);
                     child_info.size = sz;
                     child_infos.push_back(std::move(child_info));

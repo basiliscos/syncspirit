@@ -51,7 +51,7 @@ auto child_info_t::serialize(const model::folder_info_t &local_folder, blocks_t 
     if (ignore_permissions == false) {
         proto::set_permissions(data, permissions);
     } else {
-        proto::set_permissions(data, 0666);
+        proto::set_permissions(data, file_type == proto::FileInfoType::DIRECTORY ? 0777 : 0666);
         proto::set_no_permissions(data, true);
     }
     if (file_type == proto::FileInfoType::SYMLINK) {

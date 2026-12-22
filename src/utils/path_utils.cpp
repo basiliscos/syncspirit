@@ -412,6 +412,7 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
         r.supported = true;
         r.permissions = 0666;
         if (st.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            r.permissions = 0777;
             r.file_type = file_type_t::DIRECTORY;
         } else if (!(st.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
             r.file_type = file_type_t::FILE;
