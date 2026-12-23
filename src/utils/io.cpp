@@ -88,7 +88,7 @@ inline static file_size_t get_file_size(std::string_view path) noexcept {
     struct stat stat_data;
     auto code = ::stat(path.data(), &stat_data);
     if (code < 0) {
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
     return outcome::success(static_cast<std::int64_t>(stat_data.st_size));
 }
@@ -112,7 +112,7 @@ auto io_stream_t::open_write(const utils::poly_path_view_t &path, std::int64_t f
                 return std::error_code{errno, std::generic_category()};
             }
             if (SS_LSEEK(f.fd, 0, SEEK_SET) != 0) {
-                return std::error_code{errno, std::system_category()};
+                return std::error_code{errno, std::generic_category()};
             }
             return {std::move(f), true, true};
         }
@@ -127,7 +127,7 @@ auto io_stream_t::open_write(const utils::poly_path_view_t &path, std::int64_t f
         if (fd >= 0) {
             return {io_stream_t(fd), false, false};
         }
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
 }
 
@@ -136,7 +136,7 @@ auto io_stream_t::close() noexcept -> outcome::result<void> {
         auto ok = ::close(fd) == 0;
         fd = -1;
         if (!ok) {
-            return std::error_code{errno, std::system_category()};
+            return std::error_code{errno, std::generic_category()};
         }
     }
     return outcome::success();
@@ -146,7 +146,7 @@ auto io_stream_t::get_position() const noexcept -> outcome::result<offset_t> {
     assert(fd);
     auto pos = SS_LSEEK(fd, 0, SEEK_CUR);
     if (pos == -1) {
-        auto ec = std::error_code{errno, std::system_category()};
+        auto ec = std::error_code{errno, std::generic_category()};
         (void)const_cast<io_stream_t *>(this)->close();
         return ec;
     }
@@ -155,7 +155,7 @@ auto io_stream_t::get_position() const noexcept -> outcome::result<offset_t> {
 
 auto io_stream_t::set_position(offset_t value) noexcept -> outcome::result<void> {
     if (SS_LSEEK(fd, value, SEEK_SET) != value) {
-        auto ec = std::error_code{errno, std::system_category()};
+        auto ec = std::error_code{errno, std::generic_category()};
         (void)const_cast<io_stream_t *>(this)->close();
         return ec;
     }
@@ -166,20 +166,20 @@ auto io_stream_t::read_whole() noexcept -> outcome::result<bytes_t> {
     SS_STAT_BUFF stat_info;
     auto r = SS_STAT_FN(fd, &stat_info);
     if (r != 0) {
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
     auto &sz = stat_info.st_size;
     auto str = utils::bytes_t();
     str.resize(sz);
     if (::read(fd, str.data(), sz) != sz) {
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
     return std::move(str);
 }
 
 auto io_stream_t::read(unsigned char *ptr, std::int64_t sz) noexcept -> outcome::result<void> {
     if (::read(fd, ptr, sz) != sz) {
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
     return outcome::success();
 }
@@ -188,14 +188,14 @@ auto io_stream_t::read_bytes(offset_t sz) noexcept -> outcome::result<bytes_t> {
     auto str = utils::bytes_t();
     str.resize(sz);
     if (::read(fd, str.data(), sz) != sz) {
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
     return std::move(str);
 }
 
 auto io_stream_t::write(unsigned const char *ptr, int64_t sz) noexcept -> outcome::result<void> {
     if (::write(fd, ptr, sz) != sz) {
-        return std::error_code{errno, std::system_category()};
+        return std::error_code{errno, std::generic_category()};
     }
     return outcome::success();
 }
