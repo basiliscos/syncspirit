@@ -263,6 +263,13 @@ TEST_CASE("path view (2)", "[model]") {
 #else
         CHECK(v.get_full_wname(false) == L"c:/a/b");
         CHECK(v.get_full_wname(true) == L"c:\\a\\b");
+        CHECK(v.get_full_wname(true, true) == L"\\\\?\\c:\\a\\b");
+
+        auto p_abs_3 = std::string_view("\\\\network\\share");
+        auto p_3 = path_t::make_native(p_abs_3);
+        auto v_3 = p_3.get_view(allocator);
+        CHECK(v_3.get_full_wname(true) == L"\\\\network\\share");
+        CHECK(v_3.get_full_wname(true, true) == L"\\\\network\\share");
 #endif
     }
     SECTION("smile in filename") {
