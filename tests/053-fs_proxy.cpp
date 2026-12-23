@@ -180,7 +180,11 @@ TEST_CASE("block iterator", "[model]") {
         auto path_1 = root_view / L"файлик1";
         auto path_2 = root_view / L"файлик2";
         SECTION("target does not exist") {}
-        SECTION("target does not exist") { write_file(path_2, "12345"); }
+        SECTION("target does exist") { write_file(path_2, "12345"); }
+        SECTION("target 0444 does exist") {
+            write_file(path_2, "12345");
+            chmod(path_2, 0444);
+        }
         write_file(path_1, "abcde");
         auto ec = proxy.rename(path_1, path_2);
         CHECK(!ec);
