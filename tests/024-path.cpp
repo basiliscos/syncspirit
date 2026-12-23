@@ -278,7 +278,7 @@ TEST_CASE("path view (2)", "[model]") {
         CHECK(v.get_full_wname(true) == L"\U0001F600.bin");
     }
     SECTION("long wide string") {
-        auto v = make_empty_view(allocator);
+        auto v = make_native_view("c:", allocator);
         for (int i = 0; i < 30; ++i) {
             char buff[10] = {0};
             for (int j = 0; j < 8; ++j) {
@@ -288,7 +288,7 @@ TEST_CASE("path view (2)", "[model]") {
             v = v / filename;
         }
 
-        auto unix_name = L"aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"
+        auto unix_name = L"c:/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"
                          L"kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/"
                          L"ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo";
 #ifndef SYNCSPIRIT_WIN
@@ -297,8 +297,8 @@ TEST_CASE("path view (2)", "[model]") {
         CHECK(v.get_full_wname(false) == unix_name);
 #else
         auto win32_name =
-            L"\\\\?"
-            L"\\aaaaaaaa\\bbbbbbbb\\cccccccc\\dddddddd\\eeeeeeee\\ffffffff\\gggggggg\\hhhhhhhh\\iiiiiiii\\jjjjjjjj\\kkk"
+            L"\\\\?\\c:\\"
+            L"aaaaaaaa\\bbbbbbbb\\cccccccc\\dddddddd\\eeeeeeee\\ffffffff\\gggggggg\\hhhhhhhh\\iiiiiiii\\jjjjjjjj\\kkk"
             L"kkkkk\\llllllll\\mmmmmmmm\\nnnnnnnn\\oooooooo\\aaaaaaaa\\bbbbbbbb\\cccccccc\\dddddddd\\eeeeeeee\\ffffffff"
             L"\\gggggggg\\hhhhhhhh\\iiiiiiii\\jjjjjjjj\\kkkkkkkk\\llllllll\\mmmmmmmm\\nnnnnnnn\\oooooooo";
         CHECK(v.get_full_wname(false) == unix_name);

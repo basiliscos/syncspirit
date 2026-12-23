@@ -152,22 +152,14 @@ template <typename Allocator> struct path_view_t final : path_base_t {
             auto ptr = begin;
 
             auto w_sz = std::size_t{0};
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-            auto starts_with_slash = false;
-#endif
             while (ptr != end) {
                 auto code_point = traits_in_t::decode(ptr, end);
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-                if (!w_sz && code_point == L'/') {
-                    starts_with_slash = true;
-                }
-#endif
                 w_sz += traits_out_t::width(code_point);
             }
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
             // 260 is limit, but for dirs creation it should be - 12 = 248
 
-            auto long_prefix_hack = !starts_with_slash && (force_long_path || (native_separator && sz > 247));
+            auto long_prefix_hack = is_absolute() && (force_long_path || (native_separator && sz > 247));
             if (long_prefix_hack) {
                 w_sz += LONG_PREFIX.size();
             }
