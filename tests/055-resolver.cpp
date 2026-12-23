@@ -566,8 +566,8 @@ TEST_CASE("resolver, reserved names", "[model]") {
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
         CHECK(action == A::ignore);
     }
-    SECTION(".nul") {
-        proto::set_name(pr_remote, ".nul");
+    SECTION("nul ") {
+        proto::set_name(pr_remote, "nul ");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
         folder_peer->add_strict(file_remote);
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);

@@ -336,6 +336,10 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
         if (auto dot = name.rfind(L'.'); dot != std::wstring::npos) { // stem
             name = name.substr(0, dot);
         }
+        // remove trailing spaces
+        while (name.size() > 1 && name.back() == L' ') {
+            name = name.substr(0, name.size() - 1);
+        }
         auto range = range_t{0, static_cast<int>(reserved_names.size()) - 1};
         for (size_t i = 0; i < name.size(); ++i) {
             auto symbol = name[i];
