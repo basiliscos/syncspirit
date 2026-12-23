@@ -44,9 +44,8 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
     auto full_name = path.get_full_name();
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     auto path_view = path.get_view(context.allocator);
-    auto leading_slash = full_name.size() && full_name.front() == '/';
-    auto skip_prefix = leading_slash ? 0u : 4u; // long prefix hack;
     auto wpath = path_view.get_full_wname(true, true);
+    auto skip_prefix = wpath.starts_with(L"\\\\?\\") ? 4u : 0u; // long prefix hack;
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
     memcpy(buff, wpath.data(), wpath.size() * sizeof(wchar_t));
     auto ptr = buff + wpath.size();
