@@ -41,13 +41,16 @@ scan_dir_t::scan_dir_t(utils::path_t path_, presentation::presence_ptr_t presenc
 
 bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexcept {
     ec = {};
-
+    auto full_name = path.get_full_name();
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    auto wpath = path.get_view(context.allocator).get_full_wname(true, true);
+    auto path_view = path.get_view(context.allocator);
+    auto leading_slash = full_name.size() && full_name.front() == '/';
+    auto skip_prefix = leading_slash ? 0u : 4u; // long prefix hack;
+    auto wpath = path_view.get_full_wname(true, true);
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
     memcpy(buff, wpath.data(), wpath.size() * sizeof(wchar_t));
     auto ptr = buff + wpath.size();
-    auto name_begin = buff + 4; // long prefix hack;
+    auto name_begin = buff + skip_prefix;
     swprintf(ptr, L"\\*.*");
     WIN32_FIND_DATAW child_data;
     auto child_handle = FindFirstFileW(buff, &child_data);
@@ -58,7 +61,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
             if (child_name != L"." && child_name != L"..") {
                 if (single_child.empty() || single_child == child_name) {
                     swprintf(ptr, L"\\%ls", child_name.data());
-                    auto full_name = std::wstring_view(name_begin, wpath.size() + child_name.size() + 1 - 4);
+                    auto full_name = std::wstring_view(name_begin, wpath.size() + child_name.size() + 1 - skip_prefix);
                     auto child_info = task::scan_dir_t::child_info_t{};
                     auto is_dir = child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
                     auto sz = (std::int64_t(child_data.nFileSizeHigh) << 32) | child_data.nFileSizeLow;
@@ -84,11 +87,11 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
         }
     }
 #else
-    auto d = ::opendir(path.get_full_name().data());
-    auto dir_view = path.get_view(context.allocator);
+    auto d = ::opendir(full_name.data());
     if (!d) {
         ec = std::error_code{errno, std::generic_category()};
     } else {
+        auto dir_view = path.get_view(context.allocator);
         auto entry = readdir(d);
         while (entry) {
             auto name = std::string_view(entry->d_name);
