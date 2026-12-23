@@ -566,6 +566,13 @@ TEST_CASE("resolver, reserved names", "[model]") {
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
         CHECK(action == A::ignore);
     }
+    SECTION(".nul") {
+        proto::set_name(pr_remote, ".nul");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_strict(file_remote);
+        auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
+        CHECK(action == A::ignore);
+    }
     SECTION("Prn") {
         proto::set_name(pr_remote, "Prn");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
@@ -575,6 +582,13 @@ TEST_CASE("resolver, reserved names", "[model]") {
     }
     SECTION("p/api.rst") {
         proto::set_name(pr_remote, "p/api.rst");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_strict(file_remote);
+        auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);
+        CHECK(action == A::remote_copy);
+    }
+    SECTION("paper.auX") {
+        proto::set_name(pr_remote, "paper.auX");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
         folder_peer->add_strict(file_remote);
         auto action = resolve(*file_remote, folder_my->get_file_infos().by_name("a.txt").get(), *folder_my);

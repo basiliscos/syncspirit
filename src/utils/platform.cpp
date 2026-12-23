@@ -318,8 +318,10 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
     }
 
     auto tail = wname;
+    auto beginning = true;
     while (tail.size()) {
-        auto pos = tail.find_first_of(L"/.");
+        auto pos = tail.find_first_of(beginning ? L"/." : L"/");
+        beginning = pos != std::wstring::npos && (tail[pos] == L'/' || pos == 0);
         if (pos == 0) {
             tail = tail.substr(1);
             continue;
