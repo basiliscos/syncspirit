@@ -196,9 +196,13 @@ static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &
     }
 }
 
-void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
+void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &ec) noexcept {
     auto ptr = const_cast<wchar_t *>(path.data() + path.size());
     auto child_ptr = ptr;
+    if (ptr + 5 >= buff_end) {
+        ec = std::make_error_code(std::errc::filename_too_long);
+        return;
+    }
     swprintf(ptr, L"\\*.*");
     WIN32_FIND_DATAW child_data;
     auto child_handle = FindFirstFileW(path.data(), &child_data);
@@ -206,6 +210,10 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
         do {
             auto child_name = std::wstring_view(child_data.cFileName);
             if (child_name != L"." && child_name != L"..") {
+                if (ptr + 1 + child_name.size() + 1 >= buff_end) {
+                    ec = std::make_error_code(std::errc::filename_too_long);
+                    continue;
+                }
                 swprintf(ptr, L"\\%ls", child_name.data());
                 auto &attrs = child_data.dwFileAttributes;
                 auto full_name = std::wstring_view(path.data(), path.size() + child_name.size() + 1);
@@ -213,13 +221,20 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
                 if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
                     rm_no_recurse(full_name.data(), is_dir, ec);
                 } else if (is_dir) {
-                    rm_dir_recurse(full_name, ec);
+                    rm_dir_recurse(full_name, buff_end, ec);
                 } else {
                     rm_file(full_name, ec);
                 }
             }
+            if (ptr + 5 >= buff_end) {
+                ec = std::make_error_code(std::errc::filename_too_long);
+                continue;
+            }
             swprintf(ptr, L"\\*.*");
         } while (!ec && FindNextFileW(child_handle, &child_data));
+        if (!FindClose(child_handle)) {
+            ec = std::error_code(::GetLastError(), std::system_category());
+        }
     }
 
     if (!ec) {
@@ -237,7 +252,7 @@ static void rm_dir_recurse_initial(std::wstring_view wpath, std::error_code &ec)
     ptr += wpath.size();
     *ptr = 0;
     auto dir_path = std::wstring_view(buff, wpath.size());
-    rm_dir_recurse(dir_path, ec);
+    rm_dir_recurse(dir_path, buff + std::size(buff), ec);
 }
 
 #endif
