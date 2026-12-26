@@ -271,12 +271,16 @@ void file_actor_t::process(payload::remote_copy_t &cmd, process_context_t &conte
             if (auto ec = context.remove(path); ec) {
                 LOG_ERROR(log, "error removing {} : {}", path, ec);
                 cmd.result = ec;
-                return;
+            } else {
+                cmd.result = outcome::success();
             }
+        } else if (ec) {
+            LOG_ERROR(log, "cannot check file '{}': {}", path, ec);
+            cmd.result = ec;
         } else {
             LOG_TRACE(log, "{} already abscent, noop", path);
+            cmd.result = outcome::success();
         }
-        cmd.result = outcome::success();
         return;
     }
 

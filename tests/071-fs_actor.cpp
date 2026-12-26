@@ -326,19 +326,27 @@ void test_remote_copy() {
 
                 auto target = root_path / name;
                 create_directories(target.get_parent());
-                write_file(target, "zzz");
+                write_file(target, "12345");
                 REQUIRE(exists(target));
 
-                remote_copy(target, pr_fi, empty_path).check_success();
-                REQUIRE(!exists(target));
+                SECTION("success") {
+                    remote_copy(target, pr_fi, empty_path).check_success();
+                    REQUIRE(!exists(target));
 #ifndef SYNCSPIRIT_WATCHER_KQUEUE
-                CHECK(updates_mediator->is_masked(target.get_full_name()) == 1);
+                    CHECK(updates_mediator->is_masked(target.get_full_name()) == 1);
 #else
-                CHECK(updates_mediator->is_masked(target.get_parent().get_full_name()) == 1);
+                    CHECK(updates_mediator->is_masked(target.get_parent().get_full_name()) == 1);
 #endif
-                remote_copy(target, pr_fi, empty_path).check_success();
-                CHECK(updates_mediator->is_masked(target.get_full_name()) == 0);
-                REQUIRE(!exists(target));
+                    remote_copy(target, pr_fi, empty_path).check_success();
+                    CHECK(updates_mediator->is_masked(target.get_full_name()) == 0);
+                    REQUIRE(!exists(target));
+                }
+                if (metadata_comparator.permissions_supported) {
+                    SECTION("failure due to permissions") {
+                        chmod(root_path, 0444);
+                        remote_copy(target, pr_fi, empty_path).check_fail();
+                    }
+                }
             }
             SECTION("conflict") {
                 auto name = utils::make_native_view(L"папка/файл.bin", root_path.get_allocator());

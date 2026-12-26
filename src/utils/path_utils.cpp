@@ -43,6 +43,10 @@ bool exists(const poly_path_view_t &path, std::error_code &ec) noexcept {
     auto wpath = path.get_full_wname(true);
     auto attrs = GetFileAttributesW(wpath.data());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
+        auto code = ::GetLastError();
+        if (!(code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND)) {
+            ec = std::error_code(static_cast<int>(code), std::system_category());
+        }
         return false;
     }
     return true;
