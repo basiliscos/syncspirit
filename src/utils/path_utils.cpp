@@ -490,7 +490,7 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
 
 poly_path_view_t cwd(const allocator_t &allocator, std::error_code &ec) noexcept {
     auto path = utils::make_empty_view(allocator);
-#ifdef SYNCSPIRIT_WIN
+#if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     auto n = ::GetCurrentDirectoryW(0, nullptr);
     if (n == 0) {
         ec = std::error_code(::GetLastError(), std::system_category());
@@ -503,7 +503,7 @@ poly_path_view_t cwd(const allocator_t &allocator, std::error_code &ec) noexcept
         } else if (code > n) {
             ec = std::make_error_code(std::errc::filename_too_long);
         } else {
-            buff.size(code);
+            buff.resize(code);
             path = utils::make_native_view(buff, allocator);
         }
     }
