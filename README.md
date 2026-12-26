@@ -120,7 +120,7 @@ after the core completion.
 ## 0.4.10 (xx-xxx-202x)
 - [core, bugfix] close opened files when peer disconnects
 - [core, bugfix] fix possible crash upon already finalized file usage
-- [core, win32] more strict chekf of win32 filenames
+- [core, win32, bugfix] more strict check of win32 filenames
 - [core, win64, bugfix] fix utf8 / long filename usages
 - [core, win32, bugfix] fix rename file usage if target file already exists
 - [core, win32, bugfix] fix scanning result for 4+ GB files
