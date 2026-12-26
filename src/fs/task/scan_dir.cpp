@@ -59,10 +59,14 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
             auto child_name = std::wstring_view(child_data.cFileName);
             if (child_name != L"." && child_name != L"..") {
                 if (single_child.empty() || single_child == child_name) {
+                    auto& attrs = child_data.dwFileAttributes;
+                    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
+                        continue;
+                    }
                     swprintf(ptr, L"\\%ls", child_name.data());
                     auto full_name = std::wstring_view(name_begin, wpath.size() + child_name.size() + 1 - skip_prefix);
                     auto child_info = task::scan_dir_t::child_info_t{};
-                    auto is_dir = child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
+                    auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
                     auto sz = (std::int64_t(child_data.nFileSizeHigh) << 32) | child_data.nFileSizeLow;
                     child_info.path = utils::path_t::make_native(full_name);
                     child_info.file_type = is_dir ? utils::file_type_t::DIRECTORY : utils::file_type_t::FILE;
