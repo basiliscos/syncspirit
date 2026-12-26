@@ -65,7 +65,7 @@ static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noex
 static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noexcept {
     uri_container_t r{};
 
-    char buff[32 * 1024];
+    alignas(8) char buff[32 * 1024];
     auto adapter_addresses = reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buff);
     DWORD adapter_addresses_buffer_size = sizeof(buff);
     DWORD code = ::GetAdaptersAddresses(AF_UNSPEC,
