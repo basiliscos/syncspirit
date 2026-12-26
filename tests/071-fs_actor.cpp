@@ -79,6 +79,8 @@ struct fixture_t {
 
     fixture_t() noexcept : path_guard{unique_path()}, metadata_comparator(1, true, true, true) {}
 
+    const void *get_cache_key() const noexcept { return this; }
+
     virtual configure_callback_t configure() noexcept {
         return [&](r::plugin::plugin_base_t &plugin) {
             plugin.template with_casted<r::plugin::registry_plugin_t>(
@@ -139,6 +141,19 @@ struct fixture_t {
 
     virtual void main(const utils::poly_path_view_t &) noexcept {}
 
+    void _append_block(const utils::poly_path_view_t &path, utils::bytes_view_t data, std::uint64_t offset,
+                       std::uint64_t file_size) noexcept {
+        auto bytes = utils::bytes_t(data.begin(), data.end());
+
+        auto context = fs::payload::extendended_context_prt_t{};
+        auto payload = fs::payload::append_block_t(std::move(context), folder_id, path.detach(), std::move(bytes),
+                                                   offset, file_size);
+        auto cmd = fs::payload::io_command_t(std::move(payload));
+        auto cmds = fs::payload::io_commands_t{get_cache_key()};
+        cmds.commands.emplace_back(std::move(cmd));
+        sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
+    }
+
     chain_builder_t append_block(const utils::poly_path_view_t &path, utils::bytes_view_t data, std::uint64_t offset,
                                  std::uint64_t file_size) noexcept {
         auto bytes = utils::bytes_t(data.begin(), data.end());
@@ -147,7 +162,7 @@ struct fixture_t {
         auto payload = fs::payload::append_block_t(std::move(context), folder_id, path.detach(), std::move(bytes),
                                                    offset, file_size);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{get_cache_key()};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -162,7 +177,7 @@ struct fixture_t {
         auto payload = fs::payload::clone_block_t(std::move(context), folder_id, target.detach(), target_offset,
                                                   target_size, source.detach(), source_offset, block_size);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{get_cache_key()};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -176,7 +191,7 @@ struct fixture_t {
         auto payload = fs::payload::finish_file_t(std::move(context), folder_id, path.detach(), conflict_path.detach(),
                                                   file_size, modification_s, permissions);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{get_cache_key()};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -196,7 +211,7 @@ struct fixture_t {
         auto payload = fs::payload::remote_copy_t(std::move(context), folder_id, path.detach(), conflict_path.detach(),
                                                   type, size, perms, modificaiton, target, deleted);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{get_cache_key()};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -209,7 +224,7 @@ struct fixture_t {
         auto payload =
             fs::payload::update_meta_t(std::move(context), folder_id, path.detach(), modification_, permissions_);
         auto cmd = fs::payload::io_command_t(std::move(payload));
-        auto cmds = fs::payload::io_commands_t{nullptr};
+        auto cmds = fs::payload::io_commands_t{get_cache_key()};
         cmds.commands.emplace_back(std::move(cmd));
         sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
         sup->do_process();
@@ -630,7 +645,7 @@ void test_requesting_block() {
 
             auto payload = fs::payload::block_request_t(std::move(context), target.detach(), 0, 5);
             auto cmd = fs::payload::io_command_t(std::move(payload));
-            auto cmds = fs::payload::io_commands_t{nullptr};
+            auto cmds = fs::payload::io_commands_t{get_cache_key()};
             cmds.commands.emplace_back(std::move(cmd));
             sup->route<fs::payload::io_commands_t>(file_addr, sup->get_address(), std::move(cmds));
 
@@ -691,6 +706,39 @@ void test_requesting_block() {
     F().run();
 }
 
+void test_fs_predown() {
+    struct F : fixture_t {
+        void main(const utils::poly_path_view_t &root_path) noexcept override {
+            std::int64_t modified = 1641828421;
+
+            auto path_rel = utils::make_native_view(L"путявка/инфо.txt", root_path.get_allocator());
+
+            auto perms = utils::permissions_t{std::uint32_t(0444), !metadata_comparator.permissions_supported};
+            auto empty_path = utils::make_empty_view(root_path.get_allocator());
+            auto perms_addition_mask = perms.absent ? 0u : 1u;
+
+            auto path = root_path / path_rel.get_filename();
+            auto tmp_path = path.make_temporal();
+
+            auto &coord_addr = sup->get_address();
+            sup->send<net::payload::controller_up_t>(coord_addr, nullptr, nullptr, model::device_id_t(), nullptr);
+            _append_block(path, as_owned_bytes("12345"), 0, 10);
+            _append_block(path, as_owned_bytes("67890"), 5, 10);
+            sup->send<net::payload::controller_predown_t>(coord_addr, nullptr, nullptr, nullptr, get_cache_key());
+            sup->do_process();
+
+            CHECK(updates_mediator->is_masked(tmp_path.get_full_name()) == 0);
+            CHECK(updates_mediator->is_masked(path.get_full_name()) == 0);
+            REQUIRE(!exists(path));
+            REQUIRE(file_size(tmp_path) == 10);
+            auto tmp_data = read_file(tmp_path);
+            CHECK(tmp_data != "1234567890");
+            CHECK(tmp_data.substr(0, 5) == "12345");
+        }
+    };
+    F().run();
+};
+
 int _init() {
     test::init_logging();
     REGISTER_TEST_CASE(test_remote_copy, "test_remote_copy", "[fs]");
@@ -698,6 +746,7 @@ int _init() {
     REGISTER_TEST_CASE(test_clone_block, "test_clone_block", "[fs]");
     REGISTER_TEST_CASE(test_update_meta, "test_update_meta", "[fs]");
     REGISTER_TEST_CASE(test_requesting_block, "test_requesting_block", "[fs]");
+    REGISTER_TEST_CASE(test_fs_predown, "test_fs_predown", "[fs]");
     return 1;
 }
 

@@ -26,6 +26,8 @@ struct chunk_t {
 struct fs_proxy_t;
 
 struct SYNCSPIRIT_API file_t : model::arc_base_t<file_t> {
+    using backend_ptr_t = std::unique_ptr<utils::io_stream_t>;
+
     file_t() noexcept;
     file_t(file_t &) = delete;
     file_t(file_t &&) noexcept;
@@ -35,6 +37,7 @@ struct SYNCSPIRIT_API file_t : model::arc_base_t<file_t> {
 
     bool has_backend() const noexcept;
     const utils::path_t &get_path() const noexcept;
+    backend_ptr_t &get_backend() noexcept;
 
     outcome::result<void> finalize(fs_proxy_t *fs_proxy, std::int64_t modification_s,
                                    const utils::poly_path_view_t &local_name) noexcept;
@@ -49,7 +52,6 @@ struct SYNCSPIRIT_API file_t : model::arc_base_t<file_t> {
     static outcome::result<file_t> open_read(const utils::poly_path_view_t &path) noexcept;
 
   private:
-    using backend_ptr_t = std::unique_ptr<utils::io_stream_t>;
     file_t(utils::io_stream_t backend, utils::path_t path, std::uint64_t file_size) noexcept;
     file_t(utils::io_stream_t backend, utils::path_t path) noexcept;
 
