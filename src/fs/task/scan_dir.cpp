@@ -59,7 +59,7 @@ bool scan_dir_t::process(fs_slave_t &slave, execution_context_t &context) noexce
             auto child_name = std::wstring_view(child_data.cFileName);
             if (child_name != L"." && child_name != L"..") {
                 if (single_child.empty() || single_child == child_name) {
-                    auto& attrs = child_data.dwFileAttributes;
+                    auto &attrs = child_data.dwFileAttributes;
                     if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
                         continue;
                     }

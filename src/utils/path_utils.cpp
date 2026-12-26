@@ -190,9 +190,13 @@ void rm_file(std::wstring_view path, std::error_code &ec) noexcept {
 }
 
 static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
-    auto ok = is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data());
-    if (!ok) {
+    if (SetFileAttributesW(path.data(), FILE_ATTRIBUTE_NORMAL) == 0) {
         ec = std::error_code(::GetLastError(), std::system_category());
+    } else {
+        auto ok = is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data());
+        if (!ok) {
+            ec = std::error_code(::GetLastError(), std::system_category());
+        }
     }
 }
 
