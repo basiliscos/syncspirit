@@ -258,7 +258,7 @@ outcome::result<void> key_pair_t::save(const utils::poly_path_view_t &cert_path,
 static outcome::result<guard_t<BIO>> read_to_mem_bio(const utils::poly_path_view_t &cert_path) {
     auto file = io_stream_t::open_read(cert_path);
     if (!file) {
-        return std::error_code{errno, std::system_category()};
+        return file.assume_error();
     }
 
     auto data_opt = file.assume_value().read_whole();
