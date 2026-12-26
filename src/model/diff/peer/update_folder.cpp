@@ -114,7 +114,7 @@ auto update_folder_t::apply_impl(apply_controller_t &controller, void *custom) c
 }
 
 auto update_folder_t::visit(cluster_visitor_t &visitor, void *custom) const noexcept -> outcome::result<void> {
-    LOG_TRACE(log, "visiting update_folder_t", folder_id);
+    LOG_TRACE(log, "visiting update_folder_t, folder: '{}'", folder_id);
     return visitor(*this, custom);
 }
 

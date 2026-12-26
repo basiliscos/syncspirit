@@ -27,7 +27,7 @@ static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noex
 
     ifaddrs *ifaddr;
     if (getifaddrs(&ifaddr) == -1) {
-        LOG_WARN(log, "getifaddrs failed: ", strerror(errno));
+        LOG_WARN(log, "getifaddrs failed: {}", strerror(errno));
         return r;
     }
     using guard_t = std::unique_ptr<ifaddrs, decltype(&freeifaddrs)>;
@@ -75,7 +75,7 @@ static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noex
 
     if (ERROR_SUCCESS != code) {
         auto ec = std::error_code(::GetLastError(), std::system_category());
-        LOG_WARN(log, "GetAdaptersAddresses failed: ", ec);
+        LOG_WARN(log, "GetAdaptersAddresses failed: {}", ec);
         return r;
     }
 

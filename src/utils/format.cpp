@@ -87,7 +87,7 @@ template <typename FormatContext>
 auto fmt::formatter<ee_ptr_t>::format(const ee_ptr_t &ee, FormatContext &ctx) const -> decltype(ctx.out()) {
     auto out = fmt::format_to(ctx.out(), "{} {}", ee->context, ee->ec);
     if (ee->next) {
-        return fmt::format_to(out, " <- ", ee->next);
+        return fmt::format_to(out, " <- {}", ee->next);
     }
     return out;
 }
