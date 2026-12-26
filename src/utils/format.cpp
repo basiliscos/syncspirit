@@ -46,16 +46,15 @@ auto format_ec(const ErrorCode &ec, FormatContext &ctx) noexcept -> decltype(ctx
         auto sz = FormatMessageW(flags, nullptr, code, 0, (LPWSTR)(&w_msg), 0, nullptr);
         if (sz && w_msg) {
             auto view = std::wstring_view(w_msg, sz);
-            auto begin = view.data();
-            auto p = begin + (sz - 1);
-            auto msg = std::string();
-            while (p > begin && (*p == L' ' || *p == L'\n' || *p == L'\t' || *p == L'\r')) {
-                --p;
+            while (view.size()) {
+                auto t = view.back();
+                if (t == L' ' || t == '\n' || t == L'\t' || t == L'\r') {
+                    view = view.substr(0, view.size() - 1);
+                    continue;
+                }
+                break;
             }
-            if (p) {
-                auto trimmed_view = std::wstring_view(begin, p - begin);
-                msg = narrow(trimmed_view);
-            }
+            auto msg = narrow(view);
             LocalFree(w_msg);
             if (msg.size()) {
                 return fmt::format_to(ctx.out(), "{}", msg);
