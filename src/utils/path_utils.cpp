@@ -179,16 +179,6 @@ std::size_t create_directories(const poly_path_view_t &path, std::error_code &ec
 }
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-void rm_file(std::wstring_view path, std::error_code &ec) noexcept {
-    if (SetFileAttributesW(path.data(), FILE_ATTRIBUTE_NORMAL) == 0) {
-        ec = std::error_code(::GetLastError(), std::system_category());
-    } else {
-        if (DeleteFileW(path.data()) == 0) {
-            ec = std::error_code(::GetLastError(), std::system_category());
-        }
-    }
-}
-
 static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
     if (SetFileAttributesW(path.data(), FILE_ATTRIBUTE_NORMAL) == 0) {
         ec = std::error_code(::GetLastError(), std::system_category());
@@ -226,7 +216,7 @@ void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &
                 } else if (is_dir) {
                     rm_dir_recurse(full_name, buff_end, ec);
                 } else {
-                    rm_file(full_name, ec);
+                    rm_no_recurse(full_name.data(), false, ec);
                 }
             }
             if (ptr + 5 >= buff_end) {
@@ -274,7 +264,7 @@ void remove_all(const poly_path_view_t &path, std::error_code &ec) noexcept {
         } else if (is_dir) {
             rm_dir_recurse_initial(wview, ec);
         } else {
-            rm_file(wview, ec);
+            rm_no_recurse(wview, false, ec);
         }
     }
 #else
