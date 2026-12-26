@@ -198,7 +198,6 @@ static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &
 
 void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &ec) noexcept {
     auto ptr = const_cast<wchar_t *>(path.data() + path.size());
-    auto child_ptr = ptr;
     if (ptr + 5 >= buff_end) {
         ec = std::make_error_code(std::errc::filename_too_long);
         return;
