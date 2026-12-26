@@ -65,7 +65,7 @@ static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noex
 static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noexcept {
     uri_container_t r{};
 
-    char buff[16 * 1024];
+    char buff[32 * 1024];
     auto adapter_addresses = reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buff);
     DWORD adapter_addresses_buffer_size = sizeof(buff);
     DWORD code = ::GetAdaptersAddresses(AF_UNSPEC,
@@ -74,7 +74,7 @@ static uri_container_t _local_interfaces(logger_t &log, std::uint16_t port) noex
                                         NULL, adapter_addresses, &adapter_addresses_buffer_size);
 
     if (ERROR_SUCCESS != code) {
-        auto ec = std::error_code(::GetLastError(), std::system_category());
+        auto ec = std::error_code(static_cast<int>(code), std::system_category());
         LOG_WARN(log, "GetAdaptersAddresses failed: {}", ec);
         return r;
     }
