@@ -467,11 +467,21 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
 poly_path_view_t cwd(const allocator_t &allocator, std::error_code &ec) noexcept {
     auto path = utils::make_empty_view(allocator);
 #ifdef SYNCSPIRIT_WIN
-    wchar_t buff[MAX_PATH];
-    if (!::GetCurrentDirectoryW(sizeof(buff), buff)) {
+    auto n = ::GetCurrentDirectoryW(0, nullptr);
+    if (n == 0) {
         ec = std::error_code(::GetLastError(), std::system_category());
     } else {
-        path = utils::make_native_view(buff, allocator);
+        auto buff = std::pmr::wstring(allocator);
+        buff.resize(static_cast<std::size_t>(n));
+        auto code = ::GetCurrentDirectoryW(n, buff.data());
+        if (code == 0) {
+            ec = std::error_code(::GetLastError(), std::system_category());
+        } else if (code > n) {
+            ec = std::make_error_code(std::errc::filename_too_long);
+        } else {
+            buff.size(code);
+            path = utils::make_native_view(buff, allocator);
+        }
     }
 #else
     char buff[SYNCSPIRIT_PATH_MAX];
