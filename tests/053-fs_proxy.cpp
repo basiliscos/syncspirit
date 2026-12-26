@@ -113,6 +113,32 @@ TEST_CASE("block iterator", "[model]") {
 #endif
             CHECK(proxy.mediator_updates == 1);
         }
+        SECTION("rm dir with symlink") {
+            auto are_symlinks_supported = [&]() -> bool { return comparator.symlinks_supported; }();
+            auto mk_symlink = [](const utils::path_base_t &target, const utils::path_base_t &path) {
+                create_symlink(target, path);
+            };
+            auto dir_with_links = root_view / L"dir-with-links";
+            auto dir_with_content = root_view / L"dir_with_content";
+            create_directories(dir_with_links);
+            create_directories(dir_with_content);
+            auto file = dir_with_content / L"file.bin";
+            auto dir = dir_with_content / L"my-dir";
+            create_directories(dir);
+            write_file(file, "12345");
+            CHECK(read_file(file) == "12345");
+            if (are_symlinks_supported) {
+                mk_symlink(file, dir_with_links / L"file.link");
+                mk_symlink(dir, dir_with_links / L"dir.link");
+            }
+            auto ec = proxy.remove(dir_with_links);
+            CHECK(!ec);
+            CHECK(!exists(dir_with_links));
+            if (are_symlinks_supported) {
+                CHECK(read_file(file) == "12345");
+                CHECK(is_directory(dir));
+            }
+        }
         SECTION("long path") {
             auto unix_name =
                 L"aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"

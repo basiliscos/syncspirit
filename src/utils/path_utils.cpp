@@ -189,6 +189,13 @@ void rm_file(std::wstring_view path, std::error_code &ec) noexcept {
     }
 }
 
+static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
+    auto ok = is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data());
+    if (!ok) {
+        ec = std::error_code(::GetLastError(), std::system_category());
+    }
+}
+
 void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
     auto ptr = const_cast<wchar_t *>(path.data() + path.size());
     auto child_ptr = ptr;
@@ -200,19 +207,19 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
             auto child_name = std::wstring_view(child_data.cFileName);
             if (child_name != L"." && child_name != L"..") {
                 swprintf(ptr, L"\\%ls", child_name.data());
+                auto &attrs = child_data.dwFileAttributes;
                 auto full_name = std::wstring_view(path.data(), path.size() + child_name.size() + 1);
-                if (child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
+                if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
+                    rm_no_recurse(full_name.data(), is_dir, ec);
+                } else if (is_dir) {
                     rm_dir_recurse(full_name, ec);
                 } else {
                     rm_file(full_name, ec);
                 }
             }
             swprintf(ptr, L"\\*.*");
-        } while (FindNextFileW(child_handle, &child_data) && !ec);
-
-        if (!FindClose(child_handle)) {
-            ec = std::error_code(::GetLastError(), std::system_category());
-        }
+        } while (!ec && FindNextFileW(child_handle, &child_data));
     }
 
     if (!ec) {
@@ -223,7 +230,7 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
     }
 }
 
-void rm_dir_recurse_initial(std::wstring_view wpath, std::error_code &ec) noexcept {
+static void rm_dir_recurse_initial(std::wstring_view wpath, std::error_code &ec) noexcept {
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
     auto ptr = buff;
     memcpy(ptr, wpath.data(), wpath.size() * sizeof(wchar_t));
@@ -243,7 +250,10 @@ void remove_all(const poly_path_view_t &path, std::error_code &ec) noexcept {
         ec = std::error_code(::GetLastError(), std::system_category());
     } else {
         auto wview = std::wstring_view(wpath.data(), wpath.size());
-        if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+        auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
+        if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
+            rm_no_recurse(wview, is_dir, ec);
+        } else if (is_dir) {
             rm_dir_recurse_initial(wview, ec);
         } else {
             rm_file(wview, ec);
