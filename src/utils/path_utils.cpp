@@ -43,6 +43,10 @@ bool exists(const poly_path_view_t &path, std::error_code &ec) noexcept {
     auto wpath = path.get_full_wname(true);
     auto attrs = GetFileAttributesW(wpath.data());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
+        auto code = ::GetLastError();
+        if (!(code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND)) {
+            ec = std::error_code(static_cast<int>(code), std::system_category());
+        }
         return false;
     }
     return true;
@@ -175,19 +179,38 @@ std::size_t create_directories(const poly_path_view_t &path, std::error_code &ec
 }
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-void rm_file(std::wstring_view path, std::error_code &ec) noexcept {
-    if (SetFileAttributesW(path.data(), FILE_ATTRIBUTE_NORMAL) == 0) {
-        ec = std::error_code(::GetLastError(), std::system_category());
-    } else {
-        if (DeleteFileW(path.data()) == 0) {
-            ec = std::error_code(::GetLastError(), std::system_category());
+
+template <typename Fn>
+inline static void try_or_rollback(Fn &&fn, std::wstring_view path, std::error_code &ec) noexcept {
+    auto ok = fn();
+    if (!ok) {
+        auto err = ::GetLastError();
+        if (err == ERROR_ACCESS_DENIED) {
+            auto attrs = GetFileAttributesW(path.data());
+            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_READONLY)) {
+                if (SetFileAttributesW(path.data(), attrs & ~FILE_ATTRIBUTE_READONLY)) {
+                    if (fn()) {
+                        return;
+                    }
+                    SetFileAttributesW(path.data(), attrs); // rollback
+                }
+            }
         }
+        ec = std::error_code(static_cast<int>(err), std::system_category());
     }
 }
 
-void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
+static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
+    try_or_rollback([&]() -> bool { return is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data()); }, path,
+                    ec);
+}
+
+static void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &ec) noexcept {
     auto ptr = const_cast<wchar_t *>(path.data() + path.size());
-    auto child_ptr = ptr;
+    if (ptr + 5 >= buff_end) {
+        ec = std::make_error_code(std::errc::filename_too_long);
+        return;
+    }
     swprintf(ptr, L"\\*.*");
     WIN32_FIND_DATAW child_data;
     auto child_handle = FindFirstFileW(path.data(), &child_data);
@@ -195,17 +218,27 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
         do {
             auto child_name = std::wstring_view(child_data.cFileName);
             if (child_name != L"." && child_name != L"..") {
+                if (ptr + 1 + child_name.size() + 1 >= buff_end) {
+                    ec = std::make_error_code(std::errc::filename_too_long);
+                    continue;
+                }
                 swprintf(ptr, L"\\%ls", child_name.data());
+                auto &attrs = child_data.dwFileAttributes;
                 auto full_name = std::wstring_view(path.data(), path.size() + child_name.size() + 1);
-                if (child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                    rm_dir_recurse(full_name, ec);
+                auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
+                auto do_recurse_rm = is_dir && !(attrs & FILE_ATTRIBUTE_REPARSE_POINT);
+                if (do_recurse_rm) {
+                    rm_dir_recurse(full_name, buff_end, ec);
                 } else {
-                    rm_file(full_name, ec);
+                    rm_no_recurse(full_name.data(), is_dir, ec);
                 }
             }
+            if (ptr + 5 >= buff_end) {
+                ec = std::make_error_code(std::errc::filename_too_long);
+                continue;
+            }
             swprintf(ptr, L"\\*.*");
-        } while (FindNextFileW(child_handle, &child_data) && !ec);
-
+        } while (!ec && FindNextFileW(child_handle, &child_data));
         if (!FindClose(child_handle)) {
             ec = std::error_code(::GetLastError(), std::system_category());
         }
@@ -213,34 +246,36 @@ void rm_dir_recurse(std::wstring_view path, std::error_code &ec) noexcept {
 
     if (!ec) {
         *ptr = 0;
-        if (RemoveDirectoryW(path.data()) == 0) {
-            ec = std::error_code(::GetLastError(), std::system_category());
-        }
+        rm_no_recurse(path, true, ec);
     }
 }
 
-void rm_dir_recurse_initial(std::wstring_view wpath, std::error_code &ec) noexcept {
+static void rm_dir_recurse_initial(std::wstring_view wpath, std::error_code &ec) noexcept {
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
-    memcpy(buff, wpath.data(), wpath.size() * sizeof(wchar_t));
-    auto ptr = buff + wpath.size();
+    auto ptr = buff;
+    memcpy(ptr, wpath.data(), wpath.size() * sizeof(wchar_t));
+    ptr += wpath.size();
     *ptr = 0;
-    rm_dir_recurse(std::wstring_view(buff, wpath.size()), ec);
+    auto dir_path = std::wstring_view(buff, wpath.size());
+    rm_dir_recurse(dir_path, buff + std::size(buff), ec);
 }
 
 #endif
 
 void remove_all(const poly_path_view_t &path, std::error_code &ec) noexcept {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    auto wpath = path.get_full_wname(true);
+    auto wpath = path.get_full_wname(true, true);
     auto attrs = GetFileAttributesW(wpath.data());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         ec = std::error_code(::GetLastError(), std::system_category());
     } else {
         auto wview = std::wstring_view(wpath.data(), wpath.size());
-        if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+        auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
+        auto do_recurse_rm = is_dir && !(attrs & FILE_ATTRIBUTE_REPARSE_POINT);
+        if (do_recurse_rm) {
             rm_dir_recurse_initial(wview, ec);
         } else {
-            rm_file(wview, ec);
+            rm_no_recurse(wview, is_dir, ec);
         }
     }
 #else
@@ -285,10 +320,7 @@ void rename(const utils::path_base_t &from, const utils::poly_path_view_t &to, s
     auto f = from.get_view(to.get_allocator());
     auto wf = f.get_full_wname(true);
     auto wt = to.get_full_wname(true);
-    auto code = ::MoveFileW(wf.data(), wt.data());
-    if (code == 0) {
-        ec = std::error_code(::GetLastError(), std::system_category());
-    }
+    try_or_rollback([&]() -> bool { return ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING); }, wt, ec);
 #else
     auto code = ::rename(from.get_full_name().data(), to.get_full_name().data());
     if (code != 0) {
@@ -314,7 +346,7 @@ void chmod(const poly_path_view_t &path, std::uint32_t perms, std::error_code &e
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     auto wf = path.get_full_wname(true);
     if (_wchmod(wf.data(), perms) != 0) {
-        ec = std::error_code{errno, std::system_category()};
+        ec = std::error_code{errno, std::generic_category()};
     }
 #else
     if (::chmod(path.get_full_name().data(), perms) != 0) {
@@ -403,28 +435,23 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
     stats_t r;
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
     auto wpath = path.get_full_wname(true);
-    struct __stat64 st;
-    if (_wstat64(wpath.data(), &st) != 0) {
-        ec = std::error_code{errno, std::system_category()};
+    auto st = WIN32_FILE_ATTRIBUTE_DATA{};
+    if (::GetFileAttributesExW(wpath.data(), GetFileExInfoStandard, &st) == 0) {
+        ec = std::error_code(::GetLastError(), std::system_category());
     } else {
         r.supported = true;
-        r.permissions = st.st_mode & 07777;
-        if (st.st_mode & _S_IFDIR) {
+        r.permissions = 0666;
+        if (st.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            r.permissions = 0777;
             r.file_type = file_type_t::DIRECTORY;
-        } else if (st.st_mode & _S_IFREG) {
+        } else if (!(st.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
             r.file_type = file_type_t::FILE;
-            r.file_size = st.st_size;
+            r.file_size = (((std::int64_t)st.nFileSizeHigh) << 32) | st.nFileSizeLow;
         } else {
             r.supported = false;
         }
         if (r.supported) {
-            // buggy st.st_mtime might contain daylight saving time application
-            auto data_w = WIN32_FIND_DATAW{};
-            auto h = FindFirstFileW(wpath.data(), &data_w);
-            if (h != INVALID_HANDLE_VALUE) {
-                r.modification = utils::to_unix(data_w.ftLastWriteTime);
-                FindClose(h);
-            }
+            r.modification = utils::to_unix(st.ftLastWriteTime);
         }
     }
 #else
@@ -452,12 +479,22 @@ stats_t get_stats(const poly_path_view_t &path, std::error_code &ec) noexcept {
 
 poly_path_view_t cwd(const allocator_t &allocator, std::error_code &ec) noexcept {
     auto path = utils::make_empty_view(allocator);
-#ifdef SYNCSPIRIT_WIN
-    wchar_t buff[MAX_PATH];
-    if (!::GetCurrentDirectoryW(sizeof(buff), buff)) {
+#if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
+    auto n = ::GetCurrentDirectoryW(0, nullptr);
+    if (n == 0) {
         ec = std::error_code(::GetLastError(), std::system_category());
     } else {
-        path = utils::make_native_view(buff, allocator);
+        auto buff = std::pmr::wstring(allocator);
+        buff.resize(static_cast<std::size_t>(n));
+        auto code = ::GetCurrentDirectoryW(n, buff.data());
+        if (code == 0) {
+            ec = std::error_code(::GetLastError(), std::system_category());
+        } else if (code > n) {
+            ec = std::make_error_code(std::errc::filename_too_long);
+        } else {
+            buff.resize(code);
+            path = utils::make_native_view(buff, allocator);
+        }
     }
 #else
     char buff[SYNCSPIRIT_PATH_MAX];

@@ -117,6 +117,16 @@ after the core completion.
 
 # changes
 
+## 0.4.10 (xx-xxx-202x)
+- [core, bugfix] close opened files when peer disconnects
+- [core, bugfix] fix possible crash upon already finalized file usage
+- [core, win32, bugfix] more strict check of win32 filenames
+- [core, win64, bugfix] fix utf8 / long filename usages
+- [core, win32, bugfix] fix rename file usage if target file already exists
+- [core, win32, bugfix] fix scanning result for 4+ GB files
+- [core, win32, bugfix] workaround for buggy '_wstat64' function
+- [core, win32, bugfix] allow to sync 2G+ GB files on win32
+
 ## 0.4.9 (19-Dec-2026)
  - [core, bugfix] more reliable large files download resuming
  - [core, bugfix] avoid ping flood

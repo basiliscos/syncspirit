@@ -492,7 +492,7 @@ TEST_CASE("resolver, reserved names", "[model]") {
         CHECK(action == A::ignore);
     }
     SECTION("aUx.c") {
-        proto::set_name(pr_remote, "aux.c");
+        proto::set_name(pr_remote, "aUx.c");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
         folder_peer->add_file(*file_remote);
         auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
@@ -521,6 +521,13 @@ TEST_CASE("resolver, reserved names", "[model]") {
     }
     SECTION("path/con.txt") {
         proto::set_name(pr_remote, "dir/con.txt");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_file(*file_remote);
+        auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
+        CHECK(action == A::ignore);
+    }
+    SECTION("coM1") {
+        proto::set_name(pr_remote, "coM1");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
         folder_peer->add_file(*file_remote);
         auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
@@ -569,6 +576,13 @@ TEST_CASE("resolver, reserved names", "[model]") {
         auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
         CHECK(action == A::ignore);
     }
+    SECTION("nul ") {
+        proto::set_name(pr_remote, "nul ");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_file(*file_remote);
+        auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
+        CHECK(action == A::ignore);
+    }
     SECTION("Prn") {
         proto::set_name(pr_remote, "Prn");
         auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
@@ -582,6 +596,27 @@ TEST_CASE("resolver, reserved names", "[model]") {
         folder_peer->add_file(*file_remote);
         auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
         CHECK(action == A::remote_copy);
+    }
+    SECTION("paper.auX") {
+        proto::set_name(pr_remote, "paper.auX");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_file(*file_remote);
+        auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
+        CHECK(action == A::remote_copy);
+    }
+    SECTION("nul.tar.gz") {
+        proto::set_name(pr_remote, "nul.tar.gz");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_file(*file_remote);
+        auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
+        CHECK(action == A::ignore);
+    }
+    SECTION("NUL") {
+        proto::set_name(pr_remote, "NUL");
+        auto file_remote = file_info_t::create(sequencer->next_uuid(), pr_remote, folder_peer).value();
+        folder_peer->add_file(*file_remote);
+        auto action = resolve(*file_remote, file_remote->get_sibling_file(local_device.get()), *folder_local);
+        CHECK(action == A::ignore);
     }
     SECTION(".___pycache__\two_canvases.pyc") {
         auto name = std::string_view(".___pycache__\two_canvases.pyc");

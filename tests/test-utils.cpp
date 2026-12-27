@@ -20,6 +20,10 @@
 #include <catch2/catch_session.hpp>
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
+#include <windows.h>
+#include <winioctl.h>
+#include <ntdef.h>
+#include <boost/nowide/convert.hpp>
 #else
 #include <unistd.h>
 #include <stdio.h>
@@ -365,13 +369,76 @@ utils::poly_string_t read_symlink(const utils::poly_path_view_t &target) {
     return r;
 }
 
-void create_symlink(const utils::path_base_t &target, const utils::path_base_t &path) {
+#ifdef SYNCSPIRIT_WIN
+static void create_junction(std::wstring_view target, std::wstring_view link) {
+    using boost::nowide::narrow;
+    static constexpr auto long_prefix = std::wstring_view(L"\\\\?\\");
+    static constexpr auto header_sz = REPARSE_DATA_BUFFER_HEADER_SIZE;
+    auto print = std::wstring(target.starts_with(long_prefix) ? target.substr(long_prefix.size()) : target);
+    auto sub = std::wstring(L"\\??\\") + print;
+
+    auto sub_bytes = sub.size() * sizeof(WCHAR);
+    auto print_bytes = print.size() * sizeof(WCHAR);
+    auto path_bytes = sub_bytes + sizeof(WCHAR) + print_bytes + sizeof(WCHAR);
+    auto data_len = (offsetof(REPARSE_DATA_BUFFER, MountPointReparseBuffer.PathBuffer) - header_sz) + path_bytes;
+    if (header_sz + data_len > MAXIMUM_REPARSE_DATA_BUFFER_SIZE) {
+        spdlog::error("target '{}' is too long", narrow(target));
+        throw std::runtime_error("junction target is too long");
+    }
+
+    auto link_str = std::wstring(link);
+    if (!::CreateDirectoryW(link_str.c_str(), nullptr)) {
+        auto ec = std::error_code(::GetLastError(), std::system_category());
+        spdlog::error("CreateDirectoryW for '{}' failed: {}", narrow(link), ec);
+        throw std::runtime_error("CreateDirectoryW failed");
+    }
+
+    auto buff = std::vector<ULONG>((header_sz + data_len) / sizeof(ULONG) + 1, 0); // aligned, zeroed
+    auto rdb = reinterpret_cast<REPARSE_DATA_BUFFER *>(buff.data());
+    auto mprb = &rdb->MountPointReparseBuffer;
+    rdb->ReparseTag = IO_REPARSE_TAG_MOUNT_POINT;
+    rdb->ReparseDataLength = static_cast<USHORT>(data_len);
+    mprb->SubstituteNameOffset = 0;
+    mprb->SubstituteNameLength = static_cast<USHORT>(sub_bytes);
+    mprb->PrintNameOffset = static_cast<USHORT>(sub_bytes + sizeof(WCHAR));
+    mprb->PrintNameLength = static_cast<USHORT>(print_bytes);
+    memcpy(mprb->PathBuffer, sub.c_str(), sub_bytes + sizeof(WCHAR));
+    memcpy(mprb->PathBuffer + sub.size() + 1, print.c_str(), print_bytes + sizeof(WCHAR));
+
+    auto h = ::CreateFileW(link_str.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        auto ec = std::error_code(::GetLastError(), std::system_category());
+        spdlog::error("CreateFileW for '{}' failed: {}", narrow(link), ec);
+        throw std::runtime_error("CreateFileW failed");
+    }
+    DWORD returned = 0;
+    auto ok = ::DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, rdb, static_cast<DWORD>(header_sz + data_len), nullptr, 0,
+                                &returned, nullptr);
+    auto code = ::GetLastError();
+    CloseHandle(h);
+    if (!ok) {
+        auto ec = std::error_code(code, std::system_category());
+        spdlog::error("DeviceIoControl failed: {}", ec);
+        throw std::runtime_error("DeviceIoControl failed");
+    }
+}
+#endif
+
+void create_symlink(const utils::poly_path_view_t &target, const utils::path_base_t &path) {
+#ifdef SYNCSPIRIT_WIN
+    auto w_target = target.get_full_wname(true);
+    auto v_path = path.get_view(target.get_allocator());
+    auto w_path = v_path.get_full_wname(true);
+    create_junction(w_target, w_path);
+#else
     auto ec = sys::error_code{};
     utils::create_symlink(target, path, ec);
     if (ec) {
         spdlog::error("create_symlink '{}': {}", path, ec);
         throw std::runtime_error(ec.message());
     }
+#endif
 }
 
 void rename(const utils::path_base_t &from, const utils::poly_path_view_t &to) {

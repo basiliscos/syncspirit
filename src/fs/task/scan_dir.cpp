@@ -42,12 +42,15 @@ scan_dir_t::scan_dir_t(utils::path_t path_, model::presence_ptr_t presence_, uti
 
 bool scan_dir_t::process(fs_slave_t &, execution_context_t &context) noexcept {
     ec = {};
-
+    auto full_name = path.get_full_name();
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    auto wpath = path.get_view(context.allocator).get_full_wname(true);
+    auto path_view = path.get_view(context.allocator);
+    auto wpath = path_view.get_full_wname(true, true);
+    auto skip_prefix = wpath.starts_with(L"\\\\?\\") ? 4u : 0u; // long prefix hack;
     wchar_t buff[SYNCSPIRIT_PATH_MAX + 16];
     memcpy(buff, wpath.data(), wpath.size() * sizeof(wchar_t));
     auto ptr = buff + wpath.size();
+    auto name_begin = buff + skip_prefix;
     swprintf(ptr, L"\\*.*");
     WIN32_FIND_DATAW child_data;
     auto child_handle = FindFirstFileW(buff, &child_data);
@@ -57,15 +60,18 @@ bool scan_dir_t::process(fs_slave_t &, execution_context_t &context) noexcept {
             auto child_name = std::wstring_view(child_data.cFileName);
             if (child_name != L"." && child_name != L"..") {
                 if (single_child.empty() || single_child == child_name) {
+                    auto &attrs = child_data.dwFileAttributes;
+                    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
+                        continue;
+                    }
                     swprintf(ptr, L"\\%ls", child_name.data());
-                    auto full_name = std::wstring_view(buff, wpath.size() + child_name.size() + 1);
+                    auto full_name = std::wstring_view(name_begin, wpath.size() + child_name.size() + 1 - skip_prefix);
                     auto child_info = child_info_t{};
-                    auto is_dir = child_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
-                    auto sz = static_cast<std::int64_t>((child_data.nFileSizeHigh * (MAXDWORD + 1)) +
-                                                        child_data.nFileSizeLow);
+                    auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
+                    auto sz = (std::int64_t(child_data.nFileSizeHigh) << 32) | child_data.nFileSizeLow;
                     child_info.path = utils::path_t::make_native(full_name);
                     child_info.file_type = is_dir ? utils::file_type_t::DIRECTORY : utils::file_type_t::FILE;
-                    child_info.permissions = 0666;
+                    child_info.permissions = is_dir ? 0777 : 0666;
                     child_info.last_write_time = utils::to_unix(child_data.ftLastWriteTime);
                     child_info.size = sz;
                     child_infos.push_back(std::move(child_info));
@@ -85,11 +91,11 @@ bool scan_dir_t::process(fs_slave_t &, execution_context_t &context) noexcept {
         }
     }
 #else
-    auto d = ::opendir(path.get_full_name().data());
-    auto dir_view = path.get_view(context.allocator);
+    auto d = ::opendir(full_name.data());
     if (!d) {
         ec = std::error_code{errno, std::generic_category()};
     } else {
+        auto dir_view = path.get_view(context.allocator);
         auto entry = readdir(d);
         while (entry) {
             auto name = std::string_view(entry->d_name);

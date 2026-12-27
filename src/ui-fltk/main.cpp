@@ -297,7 +297,7 @@ int app_main(app_context_t &app_ctx) {
     auto argv0 = app_ctx.argc > 0 ? app_ctx.argv[0] : nullptr;
     auto res_dir = utils::platform_t::resources_dir(allocator, ec, argv0);
     if (ec) {
-        logger->warn("cannot get resources dir: {}", ec.message());
+        logger->warn("cannot get resources dir: {}", ec);
         ec = {};
     }
 

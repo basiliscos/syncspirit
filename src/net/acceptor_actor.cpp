@@ -89,7 +89,7 @@ void acceptor_actor_t::shutdown_start() noexcept {
         auto ec = boost::system::error_code();
         acceptor.cancel(ec);
         if (ec) {
-            LOG_ERROR(log, "cannot cancel accepting: ", ec);
+            LOG_ERROR(log, "cannot cancel accepting: {}", ec);
         }
     }
 }
@@ -98,7 +98,7 @@ void acceptor_actor_t::on_accept(const boost::system::error_code &ec) noexcept {
     resources->release(resource::accepting);
     if (ec) {
         if (ec != asio::error::operation_aborted) {
-            LOG_WARN(log, "accepting error: ", ec);
+            LOG_WARN(log, "accepting error: {}", ec);
             return do_shutdown(make_error(ec));
         } else {
             shutdown_continue();

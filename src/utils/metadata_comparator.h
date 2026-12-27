@@ -14,9 +14,10 @@ struct SYNCSPIRIT_API metadata_comparator_t {
     using ordening_t = std::strong_ordering;
 
     constexpr metadata_comparator_t(std::int32_t timestamp_precision_s_, bool permissions_supported_,
-                                    bool symlinks_supported_, bool case_sensitive_) noexcept
+                                    bool symlinks_supported_, bool case_sensitive_, bool junctions_supported_) noexcept
         : timestamp_precision_s{timestamp_precision_s_}, permissions_supported{permissions_supported_},
-          symlinks_supported{symlinks_supported_}, case_sensitive{case_sensitive_} {}
+          symlinks_supported{symlinks_supported_}, case_sensitive{case_sensitive_},
+          junctions_supported{junctions_supported_} {}
 
     metadata_comparator_t(metadata_comparator_t &&) = default;
     metadata_comparator_t(const metadata_comparator_t &) = delete;
@@ -34,6 +35,7 @@ struct SYNCSPIRIT_API metadata_comparator_t {
     bool permissions_supported = true;
     bool symlinks_supported = true;
     bool case_sensitive = true;
+    bool junctions_supported = false;
 };
 
 extern constinit metadata_comparator_t default_comparator;

@@ -36,27 +36,25 @@ using boost::nowide::narrow;
 template <typename FormatContext, typename ErrorCode>
 auto format_ec(const ErrorCode &ec, FormatContext &ctx) noexcept -> decltype(ctx.out()) {
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-    static auto gen_cat = std::string_view(std::generic_category().name());
     static auto sys_cat = std::string_view(std::system_category().name());
     auto cn = ec.category().name();
     auto code = static_cast<DWORD>(ec.value());
-    if (code && (cn == gen_cat) || (cn == sys_cat)) {
+    if (code && (cn == sys_cat)) {
         static constexpr auto flags =
             FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_IGNORE_INSERTS;
         auto w_msg = (wchar_t *)(nullptr);
         auto sz = FormatMessageW(flags, nullptr, code, 0, (LPWSTR)(&w_msg), 0, nullptr);
         if (sz && w_msg) {
             auto view = std::wstring_view(w_msg, sz);
-            auto begin = view.data();
-            auto p = begin + (sz - 1);
-            auto msg = std::string();
-            while (p > begin && (*p == L' ' || *p == L'\n' || *p == L'\t' || *p == L'\r')) {
-                --p;
+            while (view.size()) {
+                auto t = view.back();
+                if (t == L' ' || t == '\n' || t == L'\t' || t == L'\r') {
+                    view = view.substr(0, view.size() - 1);
+                    continue;
+                }
+                break;
             }
-            if (p) {
-                auto trimmed_view = std::wstring_view(begin, p - begin);
-                msg = narrow(trimmed_view);
-            }
+            auto msg = narrow(view);
             LocalFree(w_msg);
             if (msg.size()) {
                 return fmt::format_to(ctx.out(), "{}", msg);
@@ -76,8 +74,9 @@ auto fmt::formatter<utils::path_base_t>::format(const utils::path_base_t &path, 
 template <typename FormatContext>
 auto fmt::formatter<utils::metadata_comparator_t>::format(const utils::metadata_comparator_t &item,
                                                           FormatContext &ctx) const -> decltype(ctx.out()) {
-    return fmt::format_to(ctx.out(), "precision: {}s, perms: {}, symlinks: {}", item.timestamp_precision_s,
-                          item.permissions_supported ? "+" : "-", item.symlinks_supported ? "+" : "-");
+    return fmt::format_to(ctx.out(), "precision: {}s, perms: {}, symlinks: {}, junctions: {}",
+                          item.timestamp_precision_s, item.permissions_supported ? "+" : "-",
+                          item.symlinks_supported ? "+" : "-", item.junctions_supported ? "+" : "-");
 }
 
 template <typename FormatContext>
@@ -89,7 +88,7 @@ template <typename FormatContext>
 auto fmt::formatter<ee_ptr_t>::format(const ee_ptr_t &ee, FormatContext &ctx) const -> decltype(ctx.out()) {
     auto out = fmt::format_to(ctx.out(), "{} {}", ee->context, ee->ec);
     if (ee->next) {
-        return fmt::format_to(out, " <- ", ee->next);
+        return fmt::format_to(out, " <- {}", ee->next);
     }
     return out;
 }

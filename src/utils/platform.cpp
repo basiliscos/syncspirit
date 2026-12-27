@@ -318,8 +318,10 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
     }
 
     auto tail = wname;
+    auto beginning = true;
     while (tail.size()) {
-        auto pos = tail.find(L'/');
+        auto pos = tail.find_first_of(beginning ? L"/." : L"/");
+        beginning = pos != std::wstring::npos && (tail[pos] == L'/' || pos == 0);
         if (pos == 0) {
             tail = tail.substr(1);
             continue;
@@ -334,6 +336,10 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
         if (auto dot = name.rfind(L'.'); dot != std::wstring::npos) { // stem
             name = name.substr(0, dot);
         }
+        // remove trailing spaces
+        while (name.size() > 1 && name.back() == L' ') {
+            name = name.substr(0, name.size() - 1);
+        }
         auto range = range_t{0, static_cast<int>(reserved_names.size()) - 1};
         for (size_t i = 0; i < name.size(); ++i) {
             auto symbol = name[i];
@@ -344,12 +350,13 @@ bool platform_t::path_supported(const poly_path_view_t &str_path) noexcept {
                 case L'A': symbol = 'a'; break;
                 case L'C': symbol = 'c'; break;
                 case L'L': symbol = 'l'; break;
-                case L'M': symbol = 'M'; break;
+                case L'M': symbol = 'm'; break;
                 case L'N': symbol = 'n'; break;
                 case L'O': symbol = 'o'; break;
                 case L'P': symbol = 'p'; break;
                 case L'R': symbol = 'r'; break;
                 case L'T': symbol = 't'; break;
+                case L'U': symbol = 'u'; break;
                 case L'X': symbol = 'x'; break;
                 default: /* noop */ ;
                 // clang-format on

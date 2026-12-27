@@ -263,10 +263,22 @@ TEST_CASE("path view (2)", "[model]") {
 #else
         CHECK(v.get_full_wname(false) == L"c:/a/b");
         CHECK(v.get_full_wname(true) == L"c:\\a\\b");
+        CHECK(v.get_full_wname(true, true) == L"\\\\?\\c:\\a\\b");
+
+        auto p_abs_3 = std::string_view("\\\\network\\share");
+        auto p_3 = path_t::make_native(p_abs_3);
+        auto v_3 = p_3.get_view(allocator);
+        CHECK(v_3.get_full_wname(true) == L"\\\\network\\share");
+        CHECK(v_3.get_full_wname(true, true) == L"\\\\network\\share");
 #endif
     }
+    SECTION("smile in filename") {
+        auto p = path_t::make_native(L"\U0001F600.bin");
+        auto v = p.get_view(allocator);
+        CHECK(v.get_full_wname(true) == L"\U0001F600.bin");
+    }
     SECTION("long wide string") {
-        auto v = make_empty_view(allocator);
+        auto v = make_native_view("c:", allocator);
         for (int i = 0; i < 30; ++i) {
             char buff[10] = {0};
             for (int j = 0; j < 8; ++j) {
@@ -276,17 +288,18 @@ TEST_CASE("path view (2)", "[model]") {
             v = v / filename;
         }
 
-        auto unix_name = L"aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"
-                         L"kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/"
-                         L"ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo";
+        auto unix_name =
+            L"c:/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/"
+            L"kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo/aaaaaaaa/bbbbbbbb/cccccccc/dddddddd/eeeeeeee/"
+            L"ffffffff/gggggggg/hhhhhhhh/iiiiiiii/jjjjjjjj/kkkkkkkk/llllllll/mmmmmmmm/nnnnnnnn/oooooooo";
 #ifndef SYNCSPIRIT_WIN
         CHECK(v.get_full_name() == narrow(unix_name));
         CHECK(v.get_full_wname(true) == unix_name);
         CHECK(v.get_full_wname(false) == unix_name);
 #else
         auto win32_name =
-            L"\\\\?"
-            L"\\aaaaaaaa\\bbbbbbbb\\cccccccc\\dddddddd\\eeeeeeee\\ffffffff\\gggggggg\\hhhhhhhh\\iiiiiiii\\jjjjjjjj\\kkk"
+            L"\\\\?\\c:\\"
+            L"aaaaaaaa\\bbbbbbbb\\cccccccc\\dddddddd\\eeeeeeee\\ffffffff\\gggggggg\\hhhhhhhh\\iiiiiiii\\jjjjjjjj\\kkk"
             L"kkkkk\\llllllll\\mmmmmmmm\\nnnnnnnn\\oooooooo\\aaaaaaaa\\bbbbbbbb\\cccccccc\\dddddddd\\eeeeeeee\\ffffffff"
             L"\\gggggggg\\hhhhhhhh\\iiiiiiii\\jjjjjjjj\\kkkkkkkk\\llllllll\\mmmmmmmm\\nnnnnnnn\\oooooooo";
         CHECK(v.get_full_wname(false) == unix_name);

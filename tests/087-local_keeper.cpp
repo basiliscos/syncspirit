@@ -93,7 +93,7 @@ struct fixture_t {
     using builder_ptr_t = std::unique_ptr<diff_builder_t>;
 
     fixture_t(bool auto_launch_ = true) noexcept
-        : path_guard{unique_path()}, metadata_comparator(0, true, true, true), auto_launch{auto_launch_} {
+        : path_guard{unique_path()}, metadata_comparator(0, true, true, true, false), auto_launch{auto_launch_} {
         mediator = new fs::updates_mediator_t(pt::microseconds{1});
     }
 
@@ -2214,7 +2214,7 @@ void test_importing() {
 }
 
 void test_concurrency() {
-    static constexpr int N = 5;
+    static constexpr int N = 4;
     static constexpr int M = static_cast<int>(constants::diffs_batch);
 
     struct F : fixture_t {

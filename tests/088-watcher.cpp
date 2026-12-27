@@ -66,7 +66,7 @@ struct fixture_t {
     using change_messages_t = std::deque<change_message_ptr_t>;
 
     fixture_t(bool auto_launch_ = true) noexcept
-        : auto_launch{auto_launch_}, path_guard{unique_path()}, metadata_comparator{0, true, true, true} {
+        : auto_launch{auto_launch_}, path_guard{unique_path()}, metadata_comparator{0, true, true, true, false} {
         log = utils::get_logger("fixture", true);
     }
 
@@ -708,7 +708,7 @@ void test_tmp_ignoring() {
     struct F : fixture_real_t {
         using fixture_real_t::fixture_real_t;
 
-        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &) noexcept override {
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
             auto folder_id = std::string("my-folder-id");
             auto back_addr = sup->get_address();
 
@@ -729,7 +729,9 @@ void test_tmp_ignoring() {
                 }
                 if (metadata_comparator.symlinks_supported) {
                     SECTION("create symlink") {
-                        create_symlink(utils::path_t::make_native("xxx"), root_path / "my-link.syncspirit-tmp");
+                        auto target = utils::make_native_view("xxx", allocator);
+                        auto path = root_path / "my-link.syncspirit-tmp";
+                        create_symlink(target, path);
                     }
                 }
                 for (int i = 0; i < 2; ++i) {

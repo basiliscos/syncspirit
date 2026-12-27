@@ -185,10 +185,36 @@ void file_actor_t::on_controller_predown(net::message::controller_predown_t &mes
     auto &p = message.payload;
     LOG_DEBUG(log, "on_controller_predown, cache_key: {}", p.cache_key);
     if (p.cache_key) {
+        auto files_closed = std::size_t{0};
+        auto commands_dropped = std::size_t{0};
         if (auto it = context_cache.find(p.cache_key); it != context_cache.end()) {
-            LOG_DEBUG(log, "{} cache entries are cleaned", it->second.size());
+            auto &file_cache = it->second;
+            for (auto fit = file_cache.begin(); fit != file_cache.end();) {
+                auto &[path, file] = *fit;
+                LOG_TRACE(log, "closing '{}'", path);
+                auto &backend = file->get_backend();
+                if (backend) {
+                    ++files_closed;
+                    auto r = backend->close();
+                    if (r.has_error()) {
+                        auto &ec = r.assume_error();
+                        LOG_WARN(log, "closing '{}' error: {}", path, ec);
+                    }
+                    backend.reset();
+                }
+                fit = file_cache.erase(fit);
+            }
             context_cache.erase(it);
         }
+        for (auto it = io_queue.begin(); it != io_queue.end();) {
+            if (it->get()->payload.context == p.cache_key) {
+                ++commands_dropped;
+                it = io_queue.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        LOG_DEBUG(log, "{} files are closed, {} io commands are dropped", files_closed, commands_dropped);
         resources->release(resource::service);
     }
 }
@@ -265,12 +291,16 @@ void file_actor_t::process(payload::remote_copy_t &cmd, process_context_t &conte
             if (auto ec = context.remove(path); ec) {
                 LOG_ERROR(log, "error removing {} : {}", path, ec);
                 cmd.result = ec;
-                return;
+            } else {
+                cmd.result = outcome::success();
             }
+        } else if (ec) {
+            LOG_ERROR(log, "cannot check file '{}': {}", path, ec);
+            cmd.result = ec;
         } else {
             LOG_TRACE(log, "{} already abscent, noop", path);
+            cmd.result = outcome::success();
         }
-        cmd.result = outcome::success();
         return;
     }
 
@@ -364,7 +394,8 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
         it = file_cache.emplace(cmd.path.clone(), std::move(ptr)).first;
     }
 
-    auto &backend = it->second;
+    auto backend = std::move(it->second);
+    file_cache.erase(it);
     if (!cmd.conflict_path.empty()) {
         auto new_name = cmd.conflict_path.get_view(context.allocator);
         LOG_DEBUG(log, "renaming {} -> {}", path, new_name);
@@ -391,7 +422,6 @@ void file_actor_t::process(payload::finish_file_t &cmd, process_context_t &conte
             return;
         }
     }
-    file_cache.erase(it);
 
     cmd.result = outcome::success();
     LOG_INFO(log, "file {} ({} bytes) is now locally available", path, cmd.file_size);

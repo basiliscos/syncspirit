@@ -98,7 +98,7 @@ SYNCSPIRIT_TEST_API bool is_symlink(const utils::poly_path_view_t &path);
 SYNCSPIRIT_TEST_API std::uint32_t permissions(const utils::poly_path_view_t &path);
 SYNCSPIRIT_TEST_API utils::poly_string_t read_symlink(const utils::poly_path_view_t &target);
 SYNCSPIRIT_TEST_API void rename(const utils::path_base_t &from, const utils::poly_path_view_t &to);
-SYNCSPIRIT_TEST_API void create_symlink(const utils::path_base_t &target, const utils::path_base_t &path);
+SYNCSPIRIT_TEST_API void create_symlink(const utils::poly_path_view_t &target, const utils::path_base_t &path);
 SYNCSPIRIT_TEST_API void remove(const utils::poly_path_view_t &path);
 SYNCSPIRIT_TEST_API void remove_all(const utils::poly_path_view_t &path);
 

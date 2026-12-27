@@ -38,7 +38,7 @@ static sink_option_t make_sink(std::string_view name) noexcept {
         return std::make_shared<spdlog::sinks::stderr_color_sink_mt>();
     } else if (name.size() > 5 && name.substr(0, 5) == "file:") {
         auto tail = name.substr(5);
-#if defined(WIN32)
+#if (defined(WIN32) || defined(_WIN32) || defined(__WIN32)) && defined(SPDLOG_WCHAR_FILENAMES)
         auto path = boost::nowide::widen(tail);
 #else
         auto path = std::string(tail);

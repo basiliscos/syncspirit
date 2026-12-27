@@ -1790,7 +1790,7 @@ void test_uniqueness() {
             auto folder_my = folder_1->get_folder_info(*my_device);
             auto folder_peer = folder_1->get_folder_info(*peer_device);
             auto case_sensitive = GENERATE(true, false);
-            auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive);
+            auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive, false);
             folder_my->set_metadata_comparator(std::move(comparator));
 
             auto builder = diff_builder_t(*cluster);

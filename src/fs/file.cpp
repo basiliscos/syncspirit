@@ -64,6 +64,8 @@ file_t::~file_t() {
 
 const utils::path_t &file_t::get_path() const noexcept { return path; }
 
+auto file_t::get_backend() noexcept -> backend_ptr_t & { return backend; }
+
 auto file_t::finalize(fs_proxy_t *fs_proxy, int64_t modification_s, const utils::poly_path_view_t &local_name) noexcept
     -> outcome::result<void> {
     assert(backend && file_size && "close has sense for r/w mode");
@@ -71,6 +73,9 @@ auto file_t::finalize(fs_proxy_t *fs_proxy, int64_t modification_s, const utils:
 
     assert(!local_name.empty());
     auto ec = fs_proxy->rename(path, local_name);
+    if (ec) {
+        return ec;
+    }
 
     if (modification_s) {
         ec = fs_proxy->last_write_time(local_name, modification_s);
