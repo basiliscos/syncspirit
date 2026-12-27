@@ -180,8 +180,8 @@ std::size_t create_directories(const poly_path_view_t &path, std::error_code &ec
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
 
-template<typename Fn>
-inline static void try_or_rollback(Fn&& fn, std::wstring_view path, std::error_code &ec) noexcept {
+template <typename Fn>
+inline static void try_or_rollback(Fn &&fn, std::wstring_view path, std::error_code &ec) noexcept {
     auto ok = fn();
     if (!ok) {
         auto err = ::GetLastError();
@@ -201,9 +201,8 @@ inline static void try_or_rollback(Fn&& fn, std::wstring_view path, std::error_c
 }
 
 static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
-    try_or_rollback([&]() -> bool {
-        return is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data());
-    }, path, ec);
+    try_or_rollback([&]() -> bool { return is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data()); }, path,
+                    ec);
 }
 
 static void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &ec) noexcept {
@@ -227,9 +226,8 @@ static void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error
                 auto &attrs = child_data.dwFileAttributes;
                 auto full_name = std::wstring_view(path.data(), path.size() + child_name.size() + 1);
                 auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
-                if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
-                    rm_no_recurse(full_name.data(), is_dir, ec);
-                } else if (is_dir) {
+                auto do_recurse_rm = is_dir && !(attrs & FILE_ATTRIBUTE_REPARSE_POINT);
+                if (do_recurse_rm) {
                     rm_dir_recurse(full_name, buff_end, ec);
                 } else {
                     rm_no_recurse(full_name.data(), false, ec);
@@ -273,12 +271,11 @@ void remove_all(const poly_path_view_t &path, std::error_code &ec) noexcept {
     } else {
         auto wview = std::wstring_view(wpath.data(), wpath.size());
         auto is_dir = attrs & FILE_ATTRIBUTE_DIRECTORY;
-        if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
-            rm_no_recurse(wview, is_dir, ec);
-        } else if (is_dir) {
+        auto do_recurse_rm = is_dir && !(attrs & FILE_ATTRIBUTE_REPARSE_POINT);
+        if (do_recurse_rm) {
             rm_dir_recurse_initial(wview, ec);
         } else {
-            rm_no_recurse(wview, false, ec);
+            rm_no_recurse(wview, is_dir, ec);
         }
     }
 #else
@@ -323,9 +320,7 @@ void rename(const utils::path_base_t &from, const utils::poly_path_view_t &to, s
     auto f = from.get_view(to.get_allocator());
     auto wf = f.get_full_wname(true);
     auto wt = to.get_full_wname(true);
-    try_or_rollback([&]() -> bool {
-        return ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING);
-    }, wt, ec);
+    try_or_rollback([&]() -> bool { return ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING); }, wt, ec);
 #else
     auto code = ::rename(from.get_full_name().data(), to.get_full_name().data());
     if (code != 0) {
