@@ -81,6 +81,7 @@ utils::metadata_comparator_t get_comparator(const utils::poly_path_view_t &path)
     bool permissions_supported = true;
     bool symlinks_supported = true;
     bool case_sensitive = true;
+    bool junctions_supported = false;
 #if defined(__linux__) || defined(__unix__)
     struct statfs data{};
     if (::statfs(path.get_full_name().data(), &data) == 0) {
@@ -112,13 +113,14 @@ utils::metadata_comparator_t get_comparator(const utils::poly_path_view_t &path)
     if (GetVolumePathNameW(wpath.data(), root, MAX_PATH)) {
         auto ok = GetVolumeInformationW(root, nullptr, 0, nullptr, nullptr, &flags, fs_name, MAX_PATH + 1);
         if (ok) {
+            junctions_supported = flags & FILE_SUPPORTS_REPARSE_POINTS;
             if (std::wstring_view(L"FAT32") == fs_name) {
                 timestamp_precision_s = 1;
             }
         }
     }
 #endif
-    return {timestamp_precision_s, permissions_supported, symlinks_supported, case_sensitive};
+    return {timestamp_precision_s, permissions_supported, symlinks_supported, case_sensitive, junctions_supported};
 }
 
 } // namespace syncspirit::fs

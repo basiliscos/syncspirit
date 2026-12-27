@@ -1781,7 +1781,7 @@ void test_uniqueness() {
         using fixture_t::fixture_t;
         void main(diff_builder_t &) noexcept override {
             auto case_sensitive = GENERATE(true, false);
-            auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive);
+            auto comparator = utils::metadata_comparator_t(1, true, true, case_sensitive, false);
             auto &folder_infos = folder_1->get_folder_infos();
             auto folder_my = folder_infos.by_device(*my_device);
             auto folder_peer = folder_infos.by_device(*peer_device);

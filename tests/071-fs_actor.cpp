@@ -77,7 +77,7 @@ struct chain_builder_t {
 
 struct fixture_t {
 
-    fixture_t() noexcept : path_guard{unique_path()}, metadata_comparator(1, true, true, true) {}
+    fixture_t() noexcept : path_guard{unique_path()}, metadata_comparator(1, true, true, true, false) {}
 
     const void *get_cache_key() const noexcept { return this; }
 

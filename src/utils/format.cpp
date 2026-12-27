@@ -74,8 +74,9 @@ auto fmt::formatter<utils::path_base_t>::format(const utils::path_base_t &path, 
 template <typename FormatContext>
 auto fmt::formatter<utils::metadata_comparator_t>::format(const utils::metadata_comparator_t &item,
                                                           FormatContext &ctx) const -> decltype(ctx.out()) {
-    return fmt::format_to(ctx.out(), "precision: {}s, perms: {}, symlinks: {}", item.timestamp_precision_s,
-                          item.permissions_supported ? "+" : "-", item.symlinks_supported ? "+" : "-");
+    return fmt::format_to(ctx.out(), "precision: {}s, perms: {}, symlinks: {}, junctions: {}",
+                          item.timestamp_precision_s, item.permissions_supported ? "+" : "-",
+                          item.symlinks_supported ? "+" : "-", item.junctions_supported ? "+" : "-");
 }
 
 template <typename FormatContext>

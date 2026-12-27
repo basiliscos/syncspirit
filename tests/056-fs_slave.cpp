@@ -140,7 +140,7 @@ TEST_CASE("fs_slave, scan_dir", "[fs]") {
                 auto child_1 = root_path / L"a_файл";
                 auto child_2 = root_path / L"b_ссылка";
                 auto child_3 = root_path / L"с_папка";
-                auto link_target = utils::path_t::make_native("/some/where");
+                auto link_target = utils::make_native_view("/some/where", allocator);
 
                 write_file(child_1, "abc");
                 last_write_time(child_1, modified);

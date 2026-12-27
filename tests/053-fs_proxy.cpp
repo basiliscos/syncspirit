@@ -114,8 +114,10 @@ TEST_CASE("block iterator", "[model]") {
             CHECK(proxy.mediator_updates == 1);
         }
         SECTION("rm dir with symlink") {
-            auto are_symlinks_supported = [&]() -> bool { return comparator.symlinks_supported; }();
-            auto mk_symlink = [](const utils::path_base_t &target, const utils::path_base_t &path) {
+            auto are_symlinks_supported = [&]() -> bool {
+                return comparator.symlinks_supported || (!test::wine_environment() && comparator.junctions_supported);
+            }();
+            auto mk_symlink = [](const utils::poly_path_view_t &target, const utils::path_base_t &path) {
                 create_symlink(target, path);
             };
             auto dir_with_links = root_view / L"dir-with-links";
@@ -124,19 +126,26 @@ TEST_CASE("block iterator", "[model]") {
             create_directories(dir_with_content);
             auto file = dir_with_content / L"file.bin";
             auto dir = dir_with_content / L"my-dir";
+            auto inner_file = dir / L"inner-file.bin";
             create_directories(dir);
             write_file(file, "12345");
+            write_file(inner_file, "67890");
             CHECK(read_file(file) == "12345");
             if (are_symlinks_supported) {
+#ifndef SYNCSPIRIT_WIN
                 mk_symlink(file, dir_with_links / L"file.link");
+#endif
                 mk_symlink(dir, dir_with_links / L"dir.link");
             }
             auto ec = proxy.remove(dir_with_links);
             CHECK(!ec);
             CHECK(!exists(dir_with_links));
             if (are_symlinks_supported) {
+#ifndef SYNCSPIRIT_WIN
                 CHECK(read_file(file) == "12345");
+#endif
                 CHECK(is_directory(dir));
+                CHECK(read_file(inner_file) == "67890");
             }
         }
         SECTION("long path") {
