@@ -179,18 +179,34 @@ std::size_t create_directories(const poly_path_view_t &path, std::error_code &ec
 }
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32)
-static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
-    if (SetFileAttributesW(path.data(), FILE_ATTRIBUTE_NORMAL) == 0) {
-        ec = std::error_code(::GetLastError(), std::system_category());
-    } else {
-        auto ok = is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data());
-        if (!ok) {
-            ec = std::error_code(::GetLastError(), std::system_category());
+
+template<typename Fn>
+inline static void try_or_rollback(Fn&& fn, std::wstring_view path, std::error_code &ec) noexcept {
+    auto ok = fn();
+    if (!ok) {
+        auto err = ::GetLastError();
+        if (err == ERROR_ACCESS_DENIED) {
+            auto attrs = GetFileAttributesW(path.data());
+            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_READONLY)) {
+                if (SetFileAttributesW(path.data(), attrs & ~FILE_ATTRIBUTE_READONLY)) {
+                    if (fn()) {
+                        return;
+                    }
+                    SetFileAttributesW(path.data(), attrs); // rollback
+                }
+            }
         }
+        ec = std::error_code(static_cast<int>(err), std::system_category());
     }
 }
 
-void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &ec) noexcept {
+static void rm_no_recurse(std::wstring_view path, bool is_dir, std::error_code &ec) noexcept {
+    try_or_rollback([&]() -> bool {
+        return is_dir ? RemoveDirectoryW(path.data()) : DeleteFileW(path.data());
+    }, path, ec);
+}
+
+static void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &ec) noexcept {
     auto ptr = const_cast<wchar_t *>(path.data() + path.size());
     if (ptr + 5 >= buff_end) {
         ec = std::make_error_code(std::errc::filename_too_long);
@@ -232,9 +248,7 @@ void rm_dir_recurse(std::wstring_view path, wchar_t *buff_end, std::error_code &
 
     if (!ec) {
         *ptr = 0;
-        if (RemoveDirectoryW(path.data()) == 0) {
-            ec = std::error_code(::GetLastError(), std::system_category());
-        }
+        rm_no_recurse(path, true, ec);
     }
 }
 
@@ -309,23 +323,9 @@ void rename(const utils::path_base_t &from, const utils::poly_path_view_t &to, s
     auto f = from.get_view(to.get_allocator());
     auto wf = f.get_full_wname(true);
     auto wt = to.get_full_wname(true);
-    auto code = ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING);
-    if (code == 0) {
-        auto err = ::GetLastError();
-        if (err == ERROR_ACCESS_DENIED) {
-            auto attrs = GetFileAttributesW(wt.data());
-            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_READONLY)) {
-                if (SetFileAttributesW(wt.data(), attrs & ~FILE_ATTRIBUTE_READONLY)) {
-                    code = ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING);
-                    if (code) {
-                        return;
-                    }
-                    SetFileAttributesW(wt.data(), attrs); // rollback
-                }
-            }
-        }
-        ec = std::error_code(err, std::system_category());
-    }
+    try_or_rollback([&]() -> bool {
+        return ::MoveFileExW(wf.data(), wt.data(), MOVEFILE_REPLACE_EXISTING);
+    }, wt, ec);
 #else
     auto code = ::rename(from.get_full_name().data(), to.get_full_name().data());
     if (code != 0) {
