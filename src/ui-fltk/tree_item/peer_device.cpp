@@ -64,6 +64,7 @@ struct my_table_t : static_table_t {
         certname_cell = new static_string_provider_t();
         client_name_cell = new static_string_provider_t();
         client_version_cell = new static_string_provider_t();
+        errors_cell = new static_string_provider_t();
 
         data.push_back({"name", make_name(*this)});
         data.push_back({"last_seen", last_seen_cell});
@@ -81,6 +82,7 @@ struct my_table_t : static_table_t {
         data.push_back({"auto accept", make_auto_accept(*this)});
         data.push_back({"paused", make_paused(*this)});
         data.push_back({"compression", make_compressions(*this)});
+        data.push_back({"", errors_cell});
         data.push_back({"actions", make_actions(*this)});
 
         assign_rows(std::move(data));
@@ -126,6 +128,7 @@ struct my_table_t : static_table_t {
         auto undecoded_bytes = db::decode(initial_data, current);
         assert(undecoded_bytes == 0);
         (void)undecoded_bytes;
+        errors_cell->update(std::string_view{});
         auto valid = store(&current);
 
         auto current_data = db::encode(current);
@@ -172,6 +175,7 @@ struct my_table_t : static_table_t {
     static_string_provider_ptr_t certname_cell;
     static_string_provider_ptr_t client_name_cell;
     static_string_provider_ptr_t client_version_cell;
+    static_string_provider_ptr_t errors_cell;
 };
 
 struct checkbox_widget_t : table_widget::checkbox_t {
@@ -425,6 +429,7 @@ static widgetable_ptr_t make_addresses(my_table_t &container) {
             if (input->input()->active() == 0) {
                 return true;
             } else {
+                auto &container = static_cast<my_table_t &>(this->container);
                 std::vector<std::string_view> addresses;
                 std::string_view data = input->input()->value();
                 auto left = data;
@@ -444,13 +449,20 @@ static widgetable_ptr_t make_addresses(my_table_t &container) {
                             left = {};
                         }
                     } else {
+                        auto msg = fmt::format("'{}' is not valid peer url", piece);
+                        container.errors_cell->update(std::move(msg));
                         return false;
                     }
                 }
                 for (auto addr : addresses) {
                     db::add_addresses(device, addr);
                 }
-                return true;
+                if (addresses.size()) {
+                    return true;
+                }
+                auto msg = fmt::format("empty peer url is not allowed");
+                container.errors_cell->update(std::move(msg));
+                return false;
             }
         };
 
