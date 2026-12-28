@@ -280,6 +280,9 @@ void http_actor_t::on_request_sent(std::size_t bytes) noexcept {
 
 void http_actor_t::on_request_read(std::size_t bytes) noexcept {
     resources->release(resource::io);
+    if (!need_response || stop_io) {
+        return process();
+    }
     response_size = bytes;
 
     auto &req = *queue.front();
@@ -355,7 +358,7 @@ void http_actor_t::on_timer(r::request_id_t, bool cancelled) noexcept {
     timer_request.reset();
 
     bool do_cancel_io = false;
-    if (!cancelled) {
+    if (!cancelled && !queue.empty() && need_response) {
         LOG_DEBUG(log, "on_timer, cancelling ongoing request");
         auto ec = r::make_error_code(r::error_code_t::request_timeout);
         reply_with_error(*queue.front(), make_error(ec));

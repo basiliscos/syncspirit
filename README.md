@@ -118,6 +118,7 @@ after the core completion.
 # changes
 
 ## 0.4.10 (xx-xxx-202x)
+- [core, bugfix] fix http actor crash (timer trigger upon reading reply)
 - [core, bugfix] close opened files when peer disconnects
 - [core, bugfix] fix possible crash upon already finalized file usage
 - [core, win32, bugfix] more strict check of win32 filenames
