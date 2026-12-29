@@ -5,6 +5,7 @@
 #include "fs/file_actor.h"
 #include "fs/utils.h"
 #include "fs/platform/context_base.h"
+#include "utils/path_utils.h"
 #include "net/names.h"
 #include "syncspirit-config.h"
 #include "test-utils.h"
@@ -359,7 +360,14 @@ void test_remote_copy() {
                 if (metadata_comparator.permissions_supported) {
                     SECTION("failure due to permissions") {
                         chmod(root_path, 0444);
-                        remote_copy(target, pr_fi, empty_path).check_fail();
+                        auto ec = sys::error_code{};
+                        utils::create_directories(root_path / L"авось", ec);
+                        if (ec) {
+                            remote_copy(target, pr_fi, empty_path).check_fail();
+                        } else {
+                            INFO("Skipping: permissions are not enforced (running as root?)");
+                        }
+                        chmod(root_path, 0777);
                     }
                 }
             }
