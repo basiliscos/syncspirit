@@ -10,6 +10,7 @@
 #include "fs/platform/watcher_base.h"
 #include "fs/fs_context.h"
 #include "model/misc/arc.hpp"
+#include <cstdint>
 
 namespace syncspirit::fs::platform::windows {
 
@@ -26,6 +27,7 @@ struct SYNCSPIRIT_API watcher_t : watcher_base_t {
                                        io_guard_t event_guard) noexcept;
         ~folder_guard_t();
         std::error_code initiate() noexcept;
+        std::int32_t get_ready_bytes(bool wait = false) noexcept;
 
         char *buff = nullptr;
         std::uint32_t buff_sz;

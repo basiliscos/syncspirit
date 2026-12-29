@@ -33,7 +33,21 @@ auto watcher_t::folder_guard_t::make(std::uint32_t buff_sz, std::string folder_i
 }
 
 watcher_t::folder_guard_t::~folder_guard_t() {
-    if (buff) {
+    auto free_buff = true;
+    if (dir_guard) {
+        free_buff = false;
+        auto log = utils::make_logger("fs");
+        auto &handle = dir_guard.handle;
+        auto ok = CancelIo(handle);
+        if (!ok) {
+            auto ec = std::error_code(::GetLastError(), std::system_category());
+            LOG_ERROR(log, "cannot CancelIo on handle {}: {}", (void *)handle, ec);
+        } else {
+            get_ready_bytes(true);
+            free_buff = HasOverlappedIoCompleted(&overlapped);
+        }
+    }
+    if (buff && free_buff) {
         free(buff);
     }
 }
@@ -47,6 +61,15 @@ auto watcher_t::folder_guard_t::initiate() noexcept -> std::error_code {
         return std::error_code(::GetLastError(), std::system_category());
     }
     return {};
+}
+
+std::int32_t watcher_t::folder_guard_t::get_ready_bytes(bool wait) noexcept {
+    auto bytes = DWORD{0};
+    auto ok = ::GetOverlappedResult(dir_guard.handle, &overlapped, &bytes, wait);
+    if (!ok) {
+        return -1;
+    }
+    return static_cast<std::int32_t>(bytes);
 }
 
 static void notify_cb(HANDLE handle, void *data) {
@@ -162,9 +185,8 @@ void watcher_t::on_notify(handle_t handle) noexcept {
     auto &folder_id = folder_guard->folder_id;
     auto &path = (*watched_folders)[folder_id];
 
-    auto bytes = DWORD{0};
-    auto ok = ::GetOverlappedResult(folder_guard->dir_guard.handle, &folder_guard->overlapped, &bytes, false);
-    if (!ok) {
+    auto bytes = folder_guard->get_ready_bytes();
+    if (bytes < 0) {
         auto ec = std::error_code(::GetLastError(), std::system_category());
         LOG_WARN(log, "cannot get overlapped result for '{}': {}", path, ec);
         return;
