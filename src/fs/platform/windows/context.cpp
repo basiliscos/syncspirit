@@ -5,8 +5,12 @@
 #include "context.h"
 
 #if SYNCSPIRIT_WATCHER_WIN32
+#include <algorithm>
+#include <array>
+#include <memory_resource>
 #include <system_error>
 #include <utility>
+#include <vector>
 #include "utils/format.hpp"
 
 using namespace syncspirit;
@@ -124,21 +128,25 @@ bool platform_context_t::poll_events_impl(std::uint32_t timeout_ms) noexcept {
     auto has_events = false;
     if (handles.size()) {
         auto sz = static_cast<DWORD>(handles.size());
-        auto ptr = handles.data();
-        auto r = ::WaitForMultipleObjects(sz, ptr, false, timeout_ms);
+        auto r = ::WaitForMultipleObjects(sz, handles.data(), false, timeout_ms);
         if (r >= WAIT_OBJECT_0 && r < WAIT_OBJECT_0 + sz) {
             has_events = true;
-            for (int i = r - WAIT_OBJECT_0; i < WAIT_OBJECT_0 + sz; ++i) {
+            auto buffer = std::array<std::byte, 1024 * 32>();
+            auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+            auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+            auto copy = std::pmr::vector<handle_t>(allocator);
+            auto inserter = std::back_inserter(copy);
+            std::copy(handles.begin(), handles.end(), inserter);
+            auto ptr = copy.data();
+            for (int i = r - WAIT_OBJECT_0; i < WAIT_OBJECT_0 + static_cast<int>(sz); ++i) {
                 auto h = ptr[i];
+                auto it = io_callbacks.find(h);
+                if (it == io_callbacks.end()) {
+                    continue;
+                }
                 if (::WaitForSingleObject(h, 0) == WAIT_OBJECT_0) {
-                    auto it = io_callbacks.find(h);
-                    if (it != io_callbacks.end()) {
-                        auto &ctx = it->second;
-                        ctx.cb(h, ctx.data);
-                    } else {
-                        auto log = utils::get_logger("fs", true);
-                        LOG_WARN(log, "no callback for the handle {}", (void *)h);
-                    }
+                    auto &ctx = it->second;
+                    ctx.cb(h, ctx.data);
                 }
             }
         } else if (r == WAIT_TIMEOUT) {

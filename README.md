@@ -121,6 +121,7 @@ after the core completion.
 - [core, bugfix] fix http actor crash (timer trigger upon reading reply)
 - [core, bugfix] close opened files when peer disconnects
 - [core, bugfix] fix possible crash upon already finalized file usage
+- [core, win32, bugfix] more save events iteration
 - [core, win32, bugfix] more safe dir unwatching finishing
 - [core, win32, bugfix] more strict check of win32 filenames
 - [core, win64, bugfix] fix utf8 / long filename usages
