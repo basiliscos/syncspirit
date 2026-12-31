@@ -186,57 +186,53 @@ void watcher_t::on_notify(handle_t handle) noexcept {
     auto &path = (*watched_folders)[folder_id];
 
     auto bytes = folder_guard->get_ready_bytes();
-    if (bytes < 0) {
+    if (bytes > 0) {
+        auto buffer = std::array<std::byte, 1024 * 32 * sizeof(wchar_t) + 1>();
+        auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
+        auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
+        auto deadline = clock_t::local_time() + retension;
+
+        auto ptr = (FILE_NOTIFY_INFORMATION *)folder_guard->buff;
+        while (ptr) {
+            auto sz = ptr->FileNameLength / sizeof(WCHAR);
+            auto name_wstr = std::wstring_view(ptr->FileName, sz);
+
+            auto name_view = utils::make_native_view(name_wstr, allocator);
+            if (!name_view.is_temporal()) {
+                auto type = update_type_internal_t{0};
+                auto requires_refinement = false;
+                if (ptr->Action == FILE_ACTION_ADDED) {
+                    type = update_type::CREATED;
+                } else if (ptr->Action == FILE_ACTION_REMOVED) {
+                    type = update_type::DELETED;
+                } else if (ptr->Action == FILE_ACTION_MODIFIED) {
+                    // no idea how to track metadata changes only
+                    type = update_type::CONTENT;
+                } else if (ptr->Action == FILE_ACTION_RENAMED_OLD_NAME) {
+                    // it is silly that win32 generates content event for the new file
+                    // so it is OK to assume that previous file is always deleted
+                    type = update_type::DELETED;
+                    requires_refinement = true;
+                } else if (ptr->Action == FILE_ACTION_RENAMED_NEW_NAME) {
+                    type = update_type::CREATED;
+                    requires_refinement = true;
+                }
+
+                if (type) {
+                    push(deadline, folder_id, name_view.get_full_name(), {}, static_cast<update_type_t>(type),
+                         requires_refinement);
+                } else {
+                    LOG_DEBUG(log, "in the folder '{}' updated ({:x}): '{}'", folder_id, ptr->Action, name_view);
+                }
+            }
+            ptr = ptr->NextEntryOffset ? (FILE_NOTIFY_INFORMATION *)(((char *)ptr) + ptr->NextEntryOffset) : nullptr;
+        };
+    } else if (bytes < 0) {
         auto ec = std::error_code(::GetLastError(), std::system_category());
         LOG_WARN(log, "cannot get overlapped result for '{}': {}", path, ec);
-        return;
-    }
-    if (!bytes) {
+    } else {
         LOG_WARN(log, "overflow occured in ReadDirectoryChangesW(), tune fs.win32_watcher_buff");
-        return;
     }
-
-    auto buffer = std::array<std::byte, 1024 * 32 * sizeof(wchar_t) + 1>();
-    auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());
-    auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
-    auto deadline = clock_t::local_time() + retension;
-
-    auto ptr = (FILE_NOTIFY_INFORMATION *)folder_guard->buff;
-    while (ptr) {
-        auto sz = ptr->FileNameLength / sizeof(WCHAR);
-        auto namew_ptr = ptr->FileName;
-        auto name_wstr = std::wstring_view(ptr->FileName, sz);
-
-        auto name_view = utils::make_native_view(name_wstr, allocator);
-        if (!name_view.is_temporal()) {
-            auto type = update_type_internal_t{0};
-            auto requires_refinement = false;
-            if (ptr->Action == FILE_ACTION_ADDED) {
-                type = update_type::CREATED;
-            } else if (ptr->Action == FILE_ACTION_REMOVED) {
-                type = update_type::DELETED;
-            } else if (ptr->Action == FILE_ACTION_MODIFIED) {
-                // no idea how to track metadata changes only
-                type = update_type::CONTENT;
-            } else if (ptr->Action == FILE_ACTION_RENAMED_OLD_NAME) {
-                // it is silly that win32 generates content event for the new file
-                // so it is OK to assume that previous file is always deleted
-                type = update_type::DELETED;
-                requires_refinement = true;
-            } else if (ptr->Action == FILE_ACTION_RENAMED_NEW_NAME) {
-                type = update_type::CREATED;
-                requires_refinement = true;
-            }
-
-            if (type) {
-                push(deadline, folder_id, name_view.get_full_name(), {}, static_cast<update_type_t>(type),
-                     requires_refinement);
-            } else {
-                LOG_DEBUG(log, "in the folder '{}' updated ({:x}): '{}'", folder_id, ptr->Action, name_view);
-            }
-        }
-        ptr = ptr->NextEntryOffset ? (FILE_NOTIFY_INFORMATION *)(((char *)ptr) + ptr->NextEntryOffset) : nullptr;
-    };
 
     if (auto ok = ::ResetEvent(handle); !ok) {
         auto ec = std::error_code(::GetLastError(), std::system_category());
