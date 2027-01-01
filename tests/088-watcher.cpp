@@ -17,6 +17,7 @@
 #include "net/names.h"
 #include <list>
 #include <deque>
+#include <charconv>
 #include <boost/nowide/convert.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -43,6 +44,7 @@ struct supervisor_t : fs::fs_supervisor_t {
             p.subscribe_actor(&supervisor_t::on_watch);
             p.subscribe_actor(&supervisor_t::on_unwatch);
             p.subscribe_actor(&supervisor_t::on_changes);
+            p.subscribe_actor(&supervisor_t::on_events_discard);
         });
     }
 
@@ -53,6 +55,7 @@ struct supervisor_t : fs::fs_supervisor_t {
     void on_watch(fs::message::watch_folder_t &) noexcept;
     void on_unwatch(fs::message::unwatch_folder_t &) noexcept;
     void on_changes(fs::message::folder_changes_t &) noexcept;
+    void on_events_discard(fs::message::events_discarded_t &) noexcept;
 
     fixture_t *fixture;
 };
@@ -64,6 +67,7 @@ struct fixture_t {
     using fs_context_ptr_r = r::intrusive_ptr_t<fs::fs_context_t>;
     using change_message_ptr_t = r::intrusive_ptr_t<fs::message::folder_changes_t>;
     using change_messages_t = std::deque<change_message_ptr_t>;
+    using events_discarded_t = std::vector<std::string>;
 
     fixture_t(bool auto_launch_ = true) noexcept
         : auto_launch{auto_launch_}, path_guard{unique_path()}, metadata_comparator{0, true, true, true, false} {
@@ -177,6 +181,10 @@ struct fixture_t {
 
     virtual void on_changes(fs::message::folder_changes_t &msg) noexcept { changes.emplace_back(&msg); }
 
+    virtual void on_events_discard(fs::message::events_discarded_t &msg) noexcept {
+        events_discarded.push_back(msg.payload.folder_id);
+    }
+
     virtual void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept {}
 
     r::pt::time_duration retension() { return RETENSION_TIMEOUT; }
@@ -191,6 +199,7 @@ struct fixture_t {
     target_ptr_t target;
     r::pt::time_duration timeout = TIMEOUT;
     change_messages_t changes;
+    events_discarded_t events_discarded;
     size_t watched_replies = 0;
     size_t unwatched_replies = 0;
     utils::logger_t log;
@@ -199,6 +208,7 @@ struct fixture_t {
 void supervisor_t::on_watch(fs::message::watch_folder_t &msg) noexcept { fixture->on_watch(msg); }
 void supervisor_t::on_unwatch(fs::message::unwatch_folder_t &msg) noexcept { fixture->on_unwatch(msg); }
 void supervisor_t::on_changes(fs::message::folder_changes_t &msg) noexcept { fixture->on_changes(msg); }
+void supervisor_t::on_events_discard(fs::message::events_discarded_t &msg) noexcept { fixture->on_events_discard(msg); }
 
 void test_watcher_base() {
     struct F : fixture_t {
@@ -1644,8 +1654,76 @@ void test_kqueue() {
     };
     F().run();
 }
-
 #endif
+
+void test_events_discarded_inotify() {
+    struct F : fixture_real_t {
+        using fixture_real_t::fixture_real_t;
+
+        std::size_t await_event_discard() {
+            using clock_t = pt::microsec_clock;
+            events_discarded.clear();
+            auto deadline = clock_t::local_time() + timeout * 1000;
+            do {
+                fs_context->wait_next_event();
+                fs_context->update_time();
+                sup->do_process();
+            } while ((clock_t::local_time() < deadline) && events_discarded.empty());
+
+            return events_discarded.size();
+        }
+
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+            auto file_events = utils::make_native_view("/proc/sys/fs/inotify/max_queued_events", allocator);
+            auto queue_sz_str = read_file_piece(file_events, 32);
+            if (queue_sz_str.empty()) {
+                SKIP("cannot get inotify/max_queued_events");
+            }
+            int limit;
+            auto ptr = queue_sz_str.data();
+            auto result = std::from_chars(ptr, ptr + queue_sz_str.size(), limit);
+            if (result.ec != std::errc()) {
+                printf("inotify/max_queued_events = %s\n", ptr);
+                SKIP("cannot get number inotify/max_queued_events");
+            }
+            if (limit > 100'000) {
+                SKIP("Inotify/max_queued_events is too large (slow test)");
+            }
+
+            auto folder_id = std::string("my-folder-id");
+            watch_folder(folder_id);
+
+            utils::poly_path_view_t files[2] = {root_path / "file-1.bin", root_path / "file-2.bin"};
+            limit += 100;
+            LOG_INFO(log, "going to do {} writes", limit);
+            for (int i = 0; i < limit; ++i) {
+                auto &f = files[i % 2];
+                write_file(f, "12345");
+            }
+            REQUIRE(await_event_discard() == 1);
+            CHECK(events_discarded.front() == folder_id);
+            fs_context->update_time();
+            sup->do_process();
+
+            await_events(poll_t::trigger_timer, 1);
+
+            write_file(files[0], "123456");
+            await_events(poll_t::single, 1);
+            auto &payload = changes.front()->payload;
+            REQUIRE(payload.size() == 1);
+
+            auto &folder_change = payload[0];
+            REQUIRE(folder_change.folder_id == folder_id);
+            REQUIRE(folder_change.file_changes.size() == 1);
+            auto &file_change = folder_change.file_changes.front();
+            CHECK(proto::get_name(file_change) == "file-1.bin");
+            CHECK(proto::get_size(file_change) == 6);
+            CHECK(proto::get_type(file_change) == proto::FileInfoType::FILE);
+            CHECK(proto::get_permissions(file_change));
+        }
+    };
+    F().run();
+}
 
 int _init() {
     test::init_logging();
@@ -1665,6 +1743,9 @@ int _init() {
 #endif
 #ifdef SYNCSPIRIT_WATCHER_KQUEUE
     REGISTER_TEST_CASE(test_kqueue, "test_kqueue", "[fs]");
+#endif
+#ifdef SYNCSPIRIT_WATCHER_INOTIFY
+    REGISTER_TEST_CASE(test_events_discarded_inotify, "test_events_discarded_inotify", "[fs]");
 #endif
     return 1;
 }

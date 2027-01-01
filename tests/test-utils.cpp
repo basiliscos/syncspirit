@@ -101,6 +101,30 @@ std::string read_file(const utils::poly_path_view_t &path) {
     return std::string(view);
 }
 
+std::string read_file_piece(const utils::poly_path_view_t &path, std::size_t amount) {
+    auto file_opt = utils::io_stream_t::open_read(path);
+    if (!file_opt) {
+        spdlog::debug("(test/read) can't open '{}': {}", path, file_opt.error());
+        return "";
+    }
+    auto buff = std::string();
+    buff.resize(amount);
+
+    auto ptr = reinterpret_cast<unsigned char *>(buff.data());
+    auto sz = static_cast<std::int64_t>(amount);
+    auto fd = file_opt.value().get_fd();
+
+    auto actual_sz = ::read(fd, ptr, sz);
+    if (actual_sz < 0) {
+        auto ec = std::error_code{errno, std::generic_category()};
+        spdlog::error("cannot read '{}' : {}", path, ec);
+        return "";
+    }
+
+    buff.resize(actual_sz);
+    return buff;
+}
+
 std::string read_file(const utils::path_t &path) {
     auto buffer = std::array<std::byte, 1024 * 4>{};
     auto pool = std::pmr::monotonic_buffer_resource(buffer.data(), buffer.size());

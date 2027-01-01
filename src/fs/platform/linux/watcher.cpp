@@ -8,6 +8,7 @@
 #include "utils/path.h"
 #include "utils/path_utils.h"
 #include "utils/utf8.h"
+#include "utils/format.hpp"
 
 #include <sys/inotify.h>
 #include <sys/stat.h>
@@ -106,29 +107,33 @@ void watcher_t::inotify_callback() noexcept {
             append_name(filename);
             auto tail = name_ptr;
             auto parent_wd = event->wd;
-            auto parent_guard = &path_map[parent_wd];
-            auto parent = parent_guard;
-            auto folder_id = parent_guard->folder_id;
-            *(--name_ptr) = '/';
-            append_name(parent_guard->path);
+            auto it_parent = path_map.find(parent_wd);
+            if (it_parent != path_map.end()) {
+                auto parent_guard = &it_parent->second;
+                auto folder_id = parent_guard->folder_id;
+                *(--name_ptr) = '/';
+                append_name(parent_guard->path);
 
-            auto folder_path = watched_folders->find(folder_id)->second.get_full_name();
-            auto sub_path_sz = parent_guard->path.size() - folder_path.size();
-            tail -= sub_path_sz;
-            auto rel_path = std::string_view(tail, sub_path_sz + filename.size());
-            auto full_sz = (name_buff + sizeof(name_buff) - 2) - name_ptr;
-            auto full_path = std::string_view(name_ptr, full_sz);
-            auto is_dir = event->mask & IN_ISDIR;
-            auto requires_refinement = false;
-            if (is_dir) {
-                if (type & update_type::CREATED) {
-                    requires_refinement = true;
-                } else if (event->mask & IN_MOVED_TO) {
-                    rename_self_descending(parent_wd, prev_path, rel_path);
+                auto folder_path = watched_folders->find(folder_id)->second.get_full_name();
+                auto sub_path_sz = parent_guard->path.size() - folder_path.size();
+                tail -= sub_path_sz;
+                auto rel_path = std::string_view(tail, sub_path_sz + filename.size());
+                auto full_sz = (name_buff + sizeof(name_buff) - 2) - name_ptr;
+                auto full_path = std::string_view(name_ptr, full_sz);
+                auto is_dir = event->mask & IN_ISDIR;
+                auto requires_refinement = false;
+                if (is_dir) {
+                    if (type & update_type::CREATED) {
+                        requires_refinement = true;
+                    } else if (event->mask & IN_MOVED_TO) {
+                        rename_self_descending(parent_wd, prev_path, rel_path);
+                    }
                 }
+                push(deadline, folder_id, rel_path, std::move(prev_path), static_cast<update_type_t>(type),
+                     requires_refinement);
+            } else {
+                LOG_DEBUG(log, "unknown/outdated wd = {}, ignoring", parent_wd);
             }
-            push(deadline, folder_id, rel_path, std::move(prev_path), static_cast<update_type_t>(type),
-                 requires_refinement);
         };
         for (int i = 0; i < length;) {
             auto prev_name = std::string();
@@ -159,28 +164,35 @@ void watcher_t::inotify_callback() noexcept {
                             type = update_type::CREATED;
                         } else {
                             auto prev_event = it->second;
-                            auto pn = std::string_view(prev_event->name);
-                            auto &prev_parent_guard = path_map[prev_event->wd];
-                            auto prev_parent_path = std::string_view(prev_parent_guard.path);
-                            auto folder_id = prev_parent_guard.folder_id;
-                            auto folder_path = watched_folders->find(folder_id)->second.get_full_name();
-                            auto subpath_bytes = prev_parent_path.size() - folder_path.size();
-                            if (subpath_bytes) {
-                                --subpath_bytes; // skip trailing '/'
-                            }
-                            auto sub_path_sz = subpath_bytes + pn.size();
-                            if (subpath_bytes) {
-                                ++sub_path_sz;
-                            };
-                            prev_name.reserve(sub_path_sz + 1);
-                            prev_name += prev_parent_path.substr(prev_parent_path.size() - subpath_bytes);
-                            if (subpath_bytes) {
-                                prev_name += '/';
-                            };
-                            prev_name += pn;
+                            auto wd = prev_event->wd;
+                            auto it_wd = path_map.find(wd);
+                            if (it_wd != path_map.end()) {
+                                auto pn = std::string_view(prev_event->name);
+                                auto &prev_parent_guard = it_wd->second;
+                                auto prev_parent_path = std::string_view(prev_parent_guard.path);
+                                auto folder_id = prev_parent_guard.folder_id;
+                                auto folder_path = watched_folders->find(folder_id)->second.get_full_name();
+                                auto subpath_bytes = prev_parent_path.size() - folder_path.size();
+                                if (subpath_bytes) {
+                                    --subpath_bytes; // skip trailing '/'
+                                }
+                                auto sub_path_sz = subpath_bytes + pn.size();
+                                if (subpath_bytes) {
+                                    ++sub_path_sz;
+                                };
+                                prev_name.reserve(sub_path_sz + 1);
+                                prev_name += prev_parent_path.substr(prev_parent_path.size() - subpath_bytes);
+                                if (subpath_bytes) {
+                                    prev_name += '/';
+                                };
+                                prev_name += pn;
 
-                            type = update_type::META;
-                            renamed_cookies.erase(it);
+                                type = update_type::META;
+                                renamed_cookies.erase(it);
+                            } else {
+                                type = update_type::CREATED;
+                                renamed_cookies.erase(it);
+                            }
                         }
                     } else if (event->mask & IN_MODIFY) {
                         type = update_type::CONTENT;
@@ -199,7 +211,7 @@ void watcher_t::inotify_callback() noexcept {
                 forget(event->wd);
             }
             if (event->mask & IN_Q_OVERFLOW) {
-                LOG_ERROR(log, "event queue overflow");
+                return handle_overflow();
             }
             i += sizeof(struct inotify_event) + event->len;
         }
@@ -209,6 +221,44 @@ void watcher_t::inotify_callback() noexcept {
             forward_update(it->second, {}, update_type::DELETED);
         }
     }
+}
+
+void watcher_t::handle_overflow() noexcept {
+    for (auto &[folder_id, path] : *watched_folders) {
+        on_overflow(folder_id);
+        auto path_str = path.get_full_name();
+        auto ec = unwatch_recurse(path_str);
+        if (ec) {
+            LOG_WARN(log, "cannot unwatch '{}': {}", path, ec.message());
+        }
+        auto opt = parent_t::watch_path(path_str, folder_id, file_type_t::DIRECTORY, -1);
+        if (!opt || opt->wd < 0) {
+            LOG_WARN(log, "folder '{}' cannot be re-watched", folder_id);
+        }
+    }
+
+    bool read_again = true;
+    int events = 0;
+    do {
+        char buffer[2 * SYNCSPIRIT_PATH_MAX + 1];
+        auto length = ::read(inotify_guard.fd, buffer, sizeof(buffer));
+        if (length >= 0) {
+            for (int i = 0; i < length;) {
+                ++events;
+                struct inotify_event *event = (struct inotify_event *)&buffer[i];
+                i += sizeof(struct inotify_event) + event->len;
+            }
+        } else {
+            read_again = false;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                break;
+            } else {
+                LOG_ERROR(log, "read failed (handle_overflow): {}", strerror(errno));
+            }
+        }
+    } while (read_again);
+
+    LOG_WARN(log, "event queue overflow, discarded {} events", events);
 }
 
 #endif

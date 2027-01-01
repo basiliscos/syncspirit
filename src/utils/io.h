@@ -44,6 +44,8 @@ struct SYNCSPIRIT_API io_stream_t {
     outcome::result<void> write(unsigned const char *ptr, std::int64_t number) noexcept;
     outcome::result<void> write(std::string_view) noexcept;
 
+    inline int get_fd() const noexcept { return fd; }
+
   private:
     io_stream_t(int fd) noexcept;
     int fd = -1;

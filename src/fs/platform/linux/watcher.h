@@ -23,6 +23,7 @@ struct SYNCSPIRIT_API watcher_t final : unix::watcher_t {
     std::error_code unwatch_path(int wd, file_type_t type) noexcept override;
 
     void inotify_callback() noexcept;
+    void handle_overflow() noexcept;
 
     platform_context_t::io_guard_t inotify_guard;
 };

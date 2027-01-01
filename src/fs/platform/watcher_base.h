@@ -101,6 +101,7 @@ struct SYNCSPIRIT_API watcher_base_t : r::actor_base_t {
     virtual bool accept_update(const support::file_update_t &, const utils::file_type_t) noexcept;
 
     void on_retension_finish(r::request_id_t, bool cancelled) noexcept;
+    void on_overflow(std::string_view folder_id) noexcept;
     void push(const timepoint_t &deadline, std::string_view folder_id, std::string_view relative_path,
               std::string prev_path, update_type_t type, bool requires_refinement) noexcept;
 

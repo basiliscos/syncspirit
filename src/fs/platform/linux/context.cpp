@@ -83,7 +83,7 @@ bool linux_backend_t::watch(int fd, io_callback_t callback, void *data) {
 
 bool linux_backend_t::poll(std::uint32_t timeout) {
     assert(io_callbacks.size() == events.size());
-    int i = static_cast<int>(sizeof(events.size()));
+    int i = static_cast<int>(events.size());
 
     auto r = ::epoll_wait(monitor, events.data(), i, timeout);
     if (r == -1) {

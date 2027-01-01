@@ -121,6 +121,7 @@ after the core completion.
 - [core, bugfix] fix http actor crash (timer trigger upon reading reply)
 - [core, bugfix] close opened files when peer disconnects
 - [core, bugfix] fix possible crash upon already finalized file usage
+- [core, linux] handle OS buffer overflow
 - [core, win32, bugfix] prevent buffer overflow and live-lock in watcher
 - [core, win32, bugfix] more save events iteration
 - [core, win32, bugfix] more safe dir unwatching finishing

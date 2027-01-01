@@ -365,6 +365,10 @@ void watcher_base_t::on_retension_finish(r::request_id_t, bool cancelled) noexce
     }
 }
 
+void watcher_base_t::on_overflow(std::string_view folder_id) noexcept {
+    send<payload::events_discarded_t>(coordinator, std::string(folder_id));
+}
+
 bool watcher_base_t::accept_update(const support::file_update_t &, const utils::file_type_t) noexcept { return true; }
 
 void watcher_base_t::notify(const fs::task::scan_dir_t &) noexcept {}

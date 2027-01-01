@@ -66,6 +66,7 @@ SYNCSPIRIT_TEST_API apply_controller_ptr_t make_apply_controller(model::cluster_
 SYNCSPIRIT_TEST_API void init_logging();
 SYNCSPIRIT_TEST_API utils::poly_path_view_t locate_path(const char *test_file, const utils::allocator_t &);
 SYNCSPIRIT_TEST_API std::string read_file(const utils::poly_path_view_t &path);
+SYNCSPIRIT_TEST_API std::string read_file_piece(const utils::poly_path_view_t &path, std::size_t amount);
 SYNCSPIRIT_TEST_API void write_file(const utils::poly_path_view_t &path, std::string_view content);
 SYNCSPIRIT_TEST_API utils::bytes_t device_id2sha256(std::string_view device_id);
 SYNCSPIRIT_TEST_API model::device_ptr_t make_device(std::string_view device_id, std::string_view name = "");

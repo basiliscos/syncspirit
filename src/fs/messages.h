@@ -213,6 +213,10 @@ using folder_changes_t = std::vector<folder_change_t>;
 
 struct io_signal_t {};
 
+struct events_discarded_t {
+    std::string folder_id;
+};
+
 } // namespace payload
 
 namespace message {
@@ -226,6 +230,7 @@ using watch_folder_t = r::message_t<payload::watch_folder_t>;
 using unwatch_folder_t = r::message_t<payload::unwatch_folder_t>;
 using folder_changes_t = r::message_t<payload::folder_changes_t>;
 using io_signal_t = r::message_t<payload::io_signal_t>;
+using events_discarded_t = r::message_t<payload::events_discarded_t>;
 
 } // namespace message
 
