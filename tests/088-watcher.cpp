@@ -601,10 +601,12 @@ struct fixture_real_t : fixture_t {
                      .change_retension(retension())
                      .updates_mediator(updates_mediator)
                      .watched_folders(watched_folders)
+                     .fs_config(get_fs_config())
                      .finish();
         sup->do_process();
     }
 
+    virtual config::fs_config_t get_fs_config() noexcept { return {}; }
     virtual bool notify_upon_watch() { return true; }
 
     void recurse_scan(const utils::poly_path_view_t &path) {
@@ -643,6 +645,19 @@ struct fixture_real_t : fixture_t {
             auto allocator = std::pmr::polymorphic_allocator<char>(&pool);
             recurse_scan(watched_path.get_view(allocator));
         }
+    }
+
+    std::size_t await_event_discard() {
+        using clock_t = pt::microsec_clock;
+        events_discarded.clear();
+        auto deadline = clock_t::local_time() + timeout * 1000;
+        do {
+            fs_context->wait_next_event();
+            fs_context->update_time();
+            sup->do_process();
+        } while ((clock_t::local_time() < deadline) && events_discarded.empty());
+
+        return events_discarded.size();
     }
 };
 
@@ -1660,19 +1675,6 @@ void test_events_discarded_inotify() {
     struct F : fixture_real_t {
         using fixture_real_t::fixture_real_t;
 
-        std::size_t await_event_discard() {
-            using clock_t = pt::microsec_clock;
-            events_discarded.clear();
-            auto deadline = clock_t::local_time() + timeout * 1000;
-            do {
-                fs_context->wait_next_event();
-                fs_context->update_time();
-                sup->do_process();
-            } while ((clock_t::local_time() < deadline) && events_discarded.empty());
-
-            return events_discarded.size();
-        }
-
         void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
             auto file_events = utils::make_native_view("/proc/sys/fs/inotify/max_queued_events", allocator);
             auto queue_sz_str = read_file_piece(file_events, 32);
@@ -1723,6 +1725,46 @@ void test_events_discarded_inotify() {
     F().run();
 }
 
+#ifdef SYNCSPIRIT_WATCHER_WIN32
+void test_events_discarded_win32() {
+    struct F : fixture_real_t {
+        using fixture_real_t::fixture_real_t;
+
+        config::fs_config_t get_fs_config() noexcept override { return {.win32_watcher_buff = 256}; }
+
+        void main(const utils::poly_path_view_t &root_path, const utils::allocator_t &allocator) noexcept override {
+            auto folder_id = std::string("my-folder-id");
+            watch_folder(folder_id);
+
+            for (int i = 0; i < 100; ++i) {
+                auto name = std::wstring(L"длинное-имя-файла.bin.") + std::to_wstring(i);
+                auto file = root_path / name;
+                write_file(file, "12345");
+            }
+            REQUIRE(await_event_discard() == 1);
+            CHECK(events_discarded.front() == folder_id);
+
+            await_events(poll_t::trigger_timer);
+
+            write_file(root_path / "file.bin", "123456");
+            await_events(poll_t::single, 1);
+            auto &payload = changes.front()->payload;
+            REQUIRE(payload.size() == 1);
+
+            auto &folder_change = payload[0];
+            REQUIRE(folder_change.folder_id == folder_id);
+            REQUIRE(folder_change.file_changes.size() == 1);
+            auto &file_change = folder_change.file_changes.front();
+            CHECK(proto::get_name(file_change) == "file.bin");
+            CHECK(proto::get_size(file_change) == 6);
+            CHECK(proto::get_type(file_change) == proto::FileInfoType::FILE);
+            CHECK(proto::get_permissions(file_change));
+        }
+    };
+    F().run();
+}
+#endif
+
 int _init() {
     test::init_logging();
     REGISTER_TEST_CASE(test_watcher_base, "test_watcher_base", "[fs]");
@@ -1744,6 +1786,9 @@ int _init() {
 #endif
 #ifdef SYNCSPIRIT_WATCHER_INOTIFY
     REGISTER_TEST_CASE(test_events_discarded_inotify, "test_events_discarded_inotify", "[fs]");
+#endif
+#ifdef SYNCSPIRIT_WATCHER_WIN32
+    REGISTER_TEST_CASE(test_events_discarded_win32, "test_events_discarded_win32", "[fs]");
 #endif
     return 1;
 }

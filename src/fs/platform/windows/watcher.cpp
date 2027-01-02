@@ -227,11 +227,14 @@ void watcher_t::on_notify(handle_t handle) noexcept {
             }
             ptr = ptr->NextEntryOffset ? (FILE_NOTIFY_INFORMATION *)(((char *)ptr) + ptr->NextEntryOffset) : nullptr;
         };
-    } else if (bytes < 0) {
-        auto ec = std::error_code(::GetLastError(), std::system_category());
-        LOG_WARN(log, "cannot get overlapped result for '{}': {}", path, ec);
     } else {
-        LOG_WARN(log, "overflow occured in ReadDirectoryChangesW(), tune fs.win32_watcher_buff");
+        if (bytes < 0) {
+            auto ec = std::error_code(::GetLastError(), std::system_category());
+            LOG_WARN(log, "cannot get overlapped result for '{}': {}, assuming overflow", path, ec);
+        } else {
+            LOG_WARN(log, "overflow occured, consider adjusting fs.win32_watcher_buff");
+        }
+        on_overflow(folder_id);
     }
 
     if (auto ok = ::ResetEvent(handle); !ok) {
