@@ -1702,10 +1702,8 @@ void test_events_discarded_inotify() {
             }
             REQUIRE(await_event_discard() == 1);
             CHECK(events_discarded.front() == folder_id);
-            fs_context->update_time();
-            sup->do_process();
 
-            await_events(poll_t::trigger_timer, 1);
+            await_events(poll_t::trigger_timer);
 
             write_file(files[0], "123456");
             await_events(poll_t::single, 1);
